@@ -1,0 +1,366 @@
+import os
+import shutil
+import uuid
+import datetime
+from typing import List, Optional, Dict, Any
+from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form, Query, Response, status
+from sqlalchemy.orm import Session
+from sqlalchemy import func, desc
+
+from backend.app.core.config import settings
+from backend.app.core.deps import get_current_admin
+from backend.app.database.session import get_db
+from backend.app.models.entities import (
+    User, Product, Category, Order, OrderItem, Payment, InventoryLog, Coupon
+)
+from backend.app.schemas.models import (
+    ProductCreate, ProductUpdate, ProductOut, OrderOut, OrderStatusUpdate,
+    AnalyticsSummary, CouponCreate, CouponOut
+)
+from backend.app.services.inventory_service import inventory_service
+from backend.app.services.import_export_service import import_export_service, slugify
+
+router = APIRouter(prefix="/admin", tags=["Admin Dashboard"])
+
+# ---------------- Analytics & Overview ----------------
+@router.get("/analytics", response_model=AnalyticsSummary)
+def get_admin_analytics(
+    admin: User = Depends(get_current_admin),
+    db: Session = Depends(get_db)
+):
+    # Total revenue from paid orders
+    total_sales = db.query(func.coalesce(func.sum(Order.total_amount), 0.0)).filter(
+        Order.payment_status == "paid"
+    ).scalar()
+
+    total_orders = db.query(Order).count()
+    pending_orders = db.query(Order).filter(Order.order_status == "pending").count()
+
+    # Current month revenue
+    now = datetime.datetime.utcnow()
+    month_start = datetime.datetime(now.year, now.month, 1)
+    monthly_rev = db.query(func.coalesce(func.sum(Order.total_amount), 0.0)).filter(
+        Order.payment_status == "paid",
+        Order.created_at >= month_start
+    ).scalar()
+
+    low_stock_count = db.query(Product).filter(
+        Product.is_active == True,
+        Product.stock_quantity <= Product.low_stock_threshold
+    ).count()
+
+    customers_count = db.query(User).filter(User.role == "customer").count()
+    products_count = db.query(Product).filter(Product.is_active == True).count()
+
+    # Low stock items list
+    low_stock_items = db.query(Product).filter(
+        Product.is_active == True,
+        Product.stock_quantity <= Product.low_stock_threshold
+    ).order_by(Product.stock_quantity.asc()).limit(8).all()
+
+    # Bestselling products
+    bestsellers = db.query(Product).filter(
+        Product.is_active == True
+    ).order_by(Product.is_bestseller.desc(), Product.stock_quantity.desc()).limit(8).all()
+
+    # Recent orders
+    recent_orders = db.query(Order).order_by(Order.created_at.desc()).limit(10).all()
+
+    return AnalyticsSummary(
+        total_sales_amount=round(float(total_sales), 2),
+        total_orders_count=total_orders,
+        monthly_revenue=round(float(monthly_rev), 2),
+        pending_orders_count=pending_orders,
+        low_stock_products_count=low_stock_count,
+        total_customers_count=customers_count,
+        total_products_count=products_count,
+        bestselling_products=[ProductOut.model_validate(p) for p in bestsellers],
+        low_stock_items=[ProductOut.model_validate(p) for p in low_stock_items],
+        recent_orders=[OrderOut.model_validate(o) for o in recent_orders]
+    )
+
+# ---------------- Product Management ----------------
+@router.get("/products", response_model=List[ProductOut])
+def get_all_admin_products(
+    search: Optional[str] = None,
+    product_type: Optional[str] = None,
+    category_id: Optional[int] = None,
+    admin: User = Depends(get_current_admin),
+    db: Session = Depends(get_db)
+):
+    query = db.query(Product)
+    if search:
+        s = f"%{search}%"
+        query = query.filter(
+            (Product.title.ilike(s)) | (Product.author.ilike(s)) | (Product.isbn.ilike(s))
+        )
+    if product_type and product_type != "all":
+        query = query.filter(Product.product_type == product_type)
+    if category_id:
+        query = query.filter(Product.category_id == category_id)
+
+    return query.order_by(Product.id.desc()).all()
+
+@router.post("/products", response_model=ProductOut, status_code=status.HTTP_201_CREATED)
+def create_product(
+    product_in: ProductCreate,
+    admin: User = Depends(get_current_admin),
+    db: Session = Depends(get_db)
+):
+    base_slug = slugify(product_in.title)
+    unique_slug = base_slug
+    counter = 1
+    while db.query(Product).filter(Product.slug == unique_slug).first():
+        unique_slug = f"{base_slug}-{counter}"
+        counter += 1
+
+    new_prod = Product(
+        title=product_in.title,
+        slug=unique_slug,
+        product_type=product_in.product_type,
+        category_id=product_in.category_id,
+        author=product_in.author,
+        publisher=product_in.publisher,
+        isbn=product_in.isbn,
+        educational_class=product_in.educational_class,
+        subject=product_in.subject,
+        language=product_in.language,
+        price=product_in.price,
+        discounted_price=product_in.discounted_price,
+        stock_quantity=product_in.stock_quantity,
+        low_stock_threshold=product_in.low_stock_threshold,
+        sku=product_in.sku,
+        description=product_in.description,
+        image_url=product_in.image_url,
+        is_featured=product_in.is_featured,
+        is_bestseller=product_in.is_bestseller,
+        is_active=product_in.is_active
+    )
+    db.add(new_prod)
+    db.flush()
+
+    if product_in.stock_quantity > 0:
+        log = InventoryLog(
+            product_id=new_prod.id,
+            change_amount=product_in.stock_quantity,
+            previous_stock=0,
+            new_stock=product_in.stock_quantity,
+            reason="admin_creation"
+        )
+        db.add(log)
+
+    db.commit()
+    db.refresh(new_prod)
+    return new_prod
+
+@router.put("/products/{product_id}", response_model=ProductOut)
+def update_product(
+    product_id: int,
+    product_in: ProductUpdate,
+    admin: User = Depends(get_current_admin),
+    db: Session = Depends(get_db)
+):
+    prod = db.query(Product).filter(Product.id == product_id).first()
+    if not prod:
+        raise HTTPException(status_code=404, detail="Product not found.")
+
+    update_data = product_in.model_dump(exclude_unset=True)
+    
+    # Check if stock changed
+    if "stock_quantity" in update_data and update_data["stock_quantity"] is not None:
+        new_st = update_data["stock_quantity"]
+        prev_st = prod.stock_quantity
+        if new_st != prev_st:
+            log = InventoryLog(
+                product_id=prod.id,
+                change_amount=new_st - prev_st,
+                previous_stock=prev_st,
+                new_stock=new_st,
+                reason="admin_stock_adjustment"
+            )
+            db.add(log)
+
+    for field, val in update_data.items():
+        setattr(prod, field, val)
+
+    db.commit()
+    db.refresh(prod)
+    return prod
+
+@router.delete("/products/{product_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_product(
+    product_id: int,
+    admin: User = Depends(get_current_admin),
+    db: Session = Depends(get_db)
+):
+    prod = db.query(Product).filter(Product.id == product_id).first()
+    if not prod:
+        raise HTTPException(status_code=404, detail="Product not found.")
+    
+    # Soft deactivate so historical orders remain valid
+    prod.is_active = False
+    db.commit()
+    return None
+
+# ---------------- Inventory Management ----------------
+@router.get("/inventory/low-stock", response_model=List[ProductOut])
+def get_low_stock_alerts(
+    admin: User = Depends(get_current_admin),
+    db: Session = Depends(get_db)
+):
+    return inventory_service.get_low_stock_products(db)
+
+@router.post("/inventory/update-stock")
+def update_inventory_stock(
+    product_id: int = Form(...),
+    quantity_to_add: int = Form(...),
+    reason: str = Form("restock_delivery"),
+    admin: User = Depends(get_current_admin),
+    db: Session = Depends(get_db)
+):
+    prod = db.query(Product).filter(Product.id == product_id).first()
+    if not prod:
+        raise HTTPException(status_code=404, detail="Product not found.")
+
+    prev = prod.stock_quantity
+    new_qty = max(0, prev + quantity_to_add)
+    prod.stock_quantity = new_qty
+
+    log = InventoryLog(
+        product_id=prod.id,
+        change_amount=quantity_to_add,
+        previous_stock=prev,
+        new_stock=new_qty,
+        reason=reason
+    )
+    db.add(log)
+    db.commit()
+    return {"success": True, "product_id": prod.id, "previous_stock": prev, "new_stock": new_qty}
+
+# ---------------- Order Management ----------------
+@router.get("/orders", response_model=List[OrderOut])
+def get_all_orders(
+    status_filter: Optional[str] = Query(None, description="pending, confirmed, dispatched, delivered, cancelled"),
+    admin: User = Depends(get_current_admin),
+    db: Session = Depends(get_db)
+):
+    query = db.query(Order)
+    if status_filter and status_filter != "all":
+        query = query.filter(Order.order_status == status_filter)
+    return query.order_by(Order.created_at.desc()).all()
+
+@router.put("/orders/{order_id}/status", response_model=OrderOut)
+def update_order_status(
+    order_id: str,
+    update_data: OrderStatusUpdate,
+    admin: User = Depends(get_current_admin),
+    db: Session = Depends(get_db)
+):
+    order = db.query(Order).filter(Order.id == order_id).first()
+    if not order:
+        raise HTTPException(status_code=404, detail="Order not found.")
+
+    prev_status = order.order_status
+    if update_data.order_status:
+        new_status = update_data.order_status
+        order.order_status = new_status
+        
+        # If moving to cancelled from confirmed, restore stock
+        if new_status == "cancelled" and prev_status in ["confirmed", "processing"]:
+            inventory_service.restore_stock_for_order(db, order, reason="admin_order_cancellation")
+        # If moving from pending to confirmed without razorpay (e.g. manual payment verified by shopkeeper)
+        elif new_status == "confirmed" and prev_status == "pending" and order.payment_status != "paid":
+            inventory_service.deduct_stock_for_order(db, order)
+
+    if update_data.payment_status:
+        order.payment_status = update_data.payment_status
+
+    db.commit()
+    db.refresh(order)
+    return order
+
+# ---------------- Image & File Uploads ----------------
+@router.post("/upload-image")
+def upload_product_image(
+    file: UploadFile = File(...),
+    admin: User = Depends(get_current_admin)
+):
+    os.makedirs(settings.UPLOAD_DIR, exist_ok=True)
+    ext = os.path.splitext(file.filename)[1].lower()
+    if ext not in [".jpg", ".jpeg", ".png", ".webp", ".svg"]:
+        raise HTTPException(status_code=400, detail="Only image files (.jpg, .jpeg, .png, .webp, .svg) are allowed.")
+
+    filename = f"prod_{uuid.uuid4().hex[:12]}{ext}"
+    dest_path = os.path.join(settings.UPLOAD_DIR, filename)
+
+    with open(dest_path, "wb") as buffer:
+        shutil.copyfileobj(file.file, buffer)
+
+    return {
+        "success": True,
+        "image_url": f"/uploads/{filename}",
+        "filename": filename
+    }
+
+# ---------------- Excel / CSV Bulk Inventory Import ----------------
+@router.post("/import-inventory")
+async def bulk_import_inventory(
+    file: UploadFile = File(...),
+    admin: User = Depends(get_current_admin),
+    db: Session = Depends(get_db)
+):
+    """
+    Allows shop owner to upload a CSV or Excel spreadsheet containing hundreds
+    or thousands of books and stationery products.
+    """
+    contents = await file.read()
+    try:
+        report = import_export_service.process_bulk_file(
+            db=db,
+            file_contents=contents,
+            filename=file.filename.lower()
+        )
+        return report
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+@router.get("/sample-csv")
+def download_sample_csv(admin: User = Depends(get_current_admin)):
+    csv_text = import_export_service.get_sample_csv_content()
+    return Response(
+        content=csv_text,
+        media_type="text/csv",
+        headers={"Content-Disposition": "attachment; filename=chaitanya_stationers_inventory_template.csv"}
+    )
+
+# ---------------- Coupons Management ----------------
+@router.get("/coupons", response_model=List[CouponOut])
+def get_admin_coupons(
+    admin: User = Depends(get_current_admin),
+    db: Session = Depends(get_db)
+):
+    return db.query(Coupon).all()
+
+@router.post("/coupons", response_model=CouponOut, status_code=status.HTTP_201_CREATED)
+def create_coupon(
+    coupon_in: CouponCreate,
+    admin: User = Depends(get_current_admin),
+    db: Session = Depends(get_db)
+):
+    c_code = coupon_in.code.strip().upper()
+    existing = db.query(Coupon).filter(Coupon.code == c_code).first()
+    if existing:
+        raise HTTPException(status_code=400, detail=f"Coupon with code '{c_code}' already exists.")
+
+    new_coupon = Coupon(
+        code=c_code,
+        discount_percent=coupon_in.discount_percent,
+        min_order_value=coupon_in.min_order_value,
+        max_discount_amount=coupon_in.max_discount_amount,
+        is_active=coupon_in.is_active,
+        valid_until=coupon_in.valid_until
+    )
+    db.add(new_coupon)
+    db.commit()
+    db.refresh(new_coupon)
+    return new_coupon

@@ -3,26 +3,36 @@ from pydantic_settings import BaseSettings
 from typing import Optional
 
 class Settings(BaseSettings):
-    PROJECT_NAME: str = "Chaitanya Stationers, Talegaon"
+    ENVIRONMENT: str = "development"  # Set to "production" on VPS to hide /docs & restrict CORS
+    ALLOWED_ORIGINS: str = "http://localhost:3000,http://localhost:3001,http://localhost:5173,http://127.0.0.1:3000,http://127.0.0.1:3001"
+    PROJECT_NAME: str = "Chetan Stationers, Talegaon"
     API_V1_STR: str = "/api"
-    SECRET_KEY: str = "chaitanya_stationers_secret_key_change_in_production_2026_xyz"
+    SECRET_KEY: str = "chetan_stationers_secret_key_change_in_production_2026_xyz"
     ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24 * 7  # 7 days
     
     # Database URL: default SQLite, easy swap to PostgreSQL
-    DATABASE_URL: str = "sqlite:///./chaitanya_stationers.db"
+    DATABASE_URL: str = "sqlite:///./chetan_stationers.db"
     
-    # Razorpay Test Credentials (can be overridden via .env)
-    RAZORPAY_KEY_ID: str = "rzp_test_ChaitanyaStationers"
-    RAZORPAY_KEY_SECRET: str = "secret_ChaitanyaTestKey_2026"
-    RAZORPAY_WEBHOOK_SECRET: Optional[str] = "webhook_secret_talegaon_2026"
+    # Payment Gateway Configuration (Razorpay)
+    # PAYMENT_MODE: "live" (real Razorpay live keys rzp_live_*),
+    #               "test" (real Razorpay test keys rzp_test_*),
+    #               "simulator" (offline dev simulator only — never use in production)
+    PAYMENT_MODE: str = "live"
+    RAZORPAY_KEY_ID: str = ""
+    RAZORPAY_KEY_SECRET: str = ""
+    RAZORPAY_WEBHOOK_SECRET: Optional[str] = None
+    ENABLE_COD: bool = True
+    ENABLE_STORE_PAY: bool = True
     
     # Business Details
-    STORE_NAME: str = "Chaitanya Stationers"
+    STORE_NAME: str = "Chetan Stationers"
     STORE_LOCATION: str = "Station Road, Talegaon Dabhade, Pune, Maharashtra 410506"
-    STORE_PHONE: str = "+91 98220 12345"
-    STORE_EMAIL: str = "chaitanyastationers.talegaon@gmail.com"
-    STORE_WHATSAPP: str = "919822012345"
+    STORE_PHONE: str = "+91 78409 73494"
+    STORE_EMAIL: str = "chetanstationers.talegaon@gmail.com"
+    STORE_WHATSAPP: str = "917840973494"
+    STORE_GSTIN: str = ""
+    STORE_STATE_CODE: str = "27"
     
     # Media and Uploads
     UPLOAD_DIR: str = os.path.join(os.getcwd(), "uploads")

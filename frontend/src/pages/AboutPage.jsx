@@ -16,7 +16,7 @@ export default function AboutPage() {
           Empowering Learners, Students & Readers Since 2010
         </h1>
         <p className="text-sm sm:text-base text-slate-600 leading-relaxed font-light">
-          Chaitanya Stationers has been the cornerstone of educational materials, school supplies, and genuine textbooks in Talegaon Dabhade, Pune.
+          Chetan Stationers has been the cornerstone of educational materials, school supplies, and genuine textbooks in Talegaon Dabhade, Pune.
         </p>
       </div>
 
@@ -27,7 +27,7 @@ export default function AboutPage() {
             From a Neighborhood Shop to a Modern E-Commerce Destination
           </h2>
           <p>
-            Located conveniently on Station Road near Talegaon Railway Station, <strong>Chaitanya Stationers</strong> was established with a singular mission: ensuring every student, teacher, and reader in Talegaon, Maval, and nearby towns has prompt access to genuine educational books at affordable prices.
+            Located conveniently on Station Road near Talegaon Railway Station, <strong>Chetan Stationers</strong> was established with a singular mission: ensuring every student, teacher, and reader in Talegaon, Maval, and nearby towns has prompt access to genuine educational books at affordable prices.
           </p>
           <p>
             Over the last decade, we have built strong relationships with premier publishers including Maharashtra State Bureau of Textbook Production (Balbharati), NCERT, Navneet, Target Publications, Classmate, Kokuyo Camlin, and Doms.

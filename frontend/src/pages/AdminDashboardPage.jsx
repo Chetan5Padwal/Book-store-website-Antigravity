@@ -3,11 +3,12 @@ import {
   TrendingUp, Package, AlertTriangle, ShoppingCart, 
   Upload, Plus, Edit2, Trash2, CheckCircle2, XCircle, 
   Clock, Truck, Store, Download, FileSpreadsheet, RefreshCw, 
-  Search, ShieldAlert, Tag, Image as ImageIcon 
+  Search, ShieldAlert, Tag, Image as ImageIcon, Printer 
 } from 'lucide-react';
 import { adminService, productService } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { Navigate } from 'react-router-dom';
+import GstInvoiceModal from '../components/GstInvoiceModal';
 
 export default function AdminDashboardPage() {
   const { user, isAdmin } = useAuth();
@@ -47,6 +48,7 @@ export default function AdminDashboardPage() {
   // Orders Tab State
   const [orders, setOrders] = useState([]);
   const [orderStatusFilter, setOrderStatusFilter] = useState('all');
+  const [invoiceOrder, setInvoiceOrder] = useState(null);
 
   // Inventory Tab State
   const [lowStockItems, setLowStockItems] = useState([]);
@@ -221,6 +223,16 @@ export default function AdminDashboardPage() {
     }
   };
 
+  const handleMarkOrderPaid = async (orderId) => {
+    try {
+      const res = await adminService.updateOrderStatus(orderId, { payment_status: 'paid' });
+      setOrders(orders.map((o) => (o.id === orderId ? res.data : o)));
+      alert(`Order ${orderId} marked as PAID.`);
+    } catch (err) {
+      alert(err.response?.data?.detail || 'Failed to mark order as paid.');
+    }
+  };
+
   const handleRestockSubmit = async (e) => {
     e.preventDefault();
     if (!restockModalProduct) return;
@@ -287,7 +299,7 @@ export default function AdminDashboardPage() {
       <div className="bg-stationer-navy text-white p-6 sm:p-8 rounded-3xl shadow-xl flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2">
-            <span className="text-xl sm:text-2xl font-serif font-black text-amber-400">CHAITANYA STATIONERS</span>
+            <span className="text-xl sm:text-2xl font-serif font-black text-amber-400">CHETAN STATIONERS</span>
             <span className="text-[10px] bg-amber-500 text-slate-900 font-bold px-2 py-0.5 rounded-full uppercase">
               Admin Portal
             </span>
@@ -560,7 +572,7 @@ export default function AdminDashboardPage() {
                 <span>Low-Stock Products (<strong className="text-rose-600">{lowStockItems.length}</strong> items below threshold)</span>
               </h2>
               <p className="text-xs text-slate-500 mt-1">
-                Receive alerts and instantly log new stock deliveries arriving at Chaitanya Stationers shop.
+                Receive alerts and instantly log new stock deliveries arriving at Chetan Stationers shop.
               </p>
             </div>
 
@@ -693,6 +705,21 @@ export default function AdminDashboardPage() {
                       >
                         Delivered
                       </button>
+                      {order.payment_status !== 'paid' && (
+                        <button
+                          onClick={() => handleMarkOrderPaid(order.id)}
+                          className="px-2.5 py-1 bg-amber-500 hover:bg-amber-600 text-white rounded-lg font-bold"
+                        >
+                          Mark Paid
+                        </button>
+                      )}
+                      <button
+                        onClick={() => setInvoiceOrder(order)}
+                        className="px-2.5 py-1 bg-stationer-navy hover:bg-slate-800 text-white rounded-lg font-bold flex items-center gap-1"
+                      >
+                        <Printer className="w-3.5 h-3.5" />
+                        <span>Print GST Invoice</span>
+                      </button>
                       <button
                         onClick={() => handleUpdateOrderStatus(order.id, 'cancelled')}
                         className="px-2.5 py-1 text-rose-600 hover:bg-rose-50 border border-rose-200 rounded-lg font-semibold"
@@ -724,7 +751,7 @@ export default function AdminDashboardPage() {
 
               <a
                 href="/api/admin/sample-csv"
-                download="chaitanya_stationers_inventory_template.csv"
+                download="chetan_stationers_inventory_template.csv"
                 className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold flex items-center gap-1.5 transition-colors"
               >
                 <Download className="w-4 h-4 text-amber-600" />
@@ -1148,6 +1175,14 @@ export default function AdminDashboardPage() {
             </form>
           </div>
         </div>
+      )}
+
+      {/* GST Invoice Print / PDF Modal */}
+      {invoiceOrder && (
+        <GstInvoiceModal
+          order={invoiceOrder}
+          onClose={() => setInvoiceOrder(null)}
+        />
       )}
 
     </div>

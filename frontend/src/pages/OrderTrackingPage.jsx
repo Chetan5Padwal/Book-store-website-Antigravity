@@ -2,10 +2,11 @@ import React, { useState, useEffect } from 'react';
 import { useSearchParams, Link } from 'react-router-dom';
 import { 
   Search, Package, Clock, CheckCircle2, Truck, 
-  Store, AlertCircle, ArrowRight, XCircle 
+  Store, AlertCircle, ArrowRight, XCircle, Printer 
 } from 'lucide-react';
 import { orderService } from '../services/api';
 import { useAuth } from '../context/AuthContext';
+import GstInvoiceModal from '../components/GstInvoiceModal';
 
 export default function OrderTrackingPage() {
   const [searchParams] = useSearchParams();
@@ -13,6 +14,7 @@ export default function OrderTrackingPage() {
 
   const [searchOrderId, setSearchOrderId] = useState(trackIdParam);
   const [searchedOrder, setSearchedOrder] = useState(null);
+  const [invoiceOrder, setInvoiceOrder] = useState(null);
   const [myOrders, setMyOrders] = useState([]);
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
@@ -89,7 +91,7 @@ export default function OrderTrackingPage() {
           Track Your Order
         </h1>
         <p className="text-xs sm:text-sm text-slate-500 max-w-lg mx-auto">
-          Enter your unique Chaitanya Stationers Order ID (e.g., <strong className="font-mono text-slate-700">CS-20261116-XXXX</strong>) to check packing, dispatch, or pickup readiness.
+          Enter your unique Chetan Stationers Order ID (e.g., <strong className="font-mono text-slate-700">CS-20261116-XXXX</strong>) to check packing, dispatch, or pickup readiness.
         </p>
 
         <form
@@ -216,18 +218,32 @@ export default function OrderTrackingPage() {
             </div>
           )}
 
-          {/* Fulfilment Box */}
-          <div className="p-4 bg-slate-50 rounded-2xl border border-slate-100 text-xs space-y-1.5">
-            <p className="font-bold text-slate-800">
-              {searchedOrder.fulfilment_type === 'pickup' ? '🏪 Pickup Address:' : '🚚 Delivery Address:'}
-            </p>
-            <p className="text-slate-600">
-              {searchedOrder.fulfilment_type === 'pickup'
-                ? 'Chaitanya Stationers, Station Road, Talegaon Dabhade, Pune 410506 (Ph: +91 98220 12345)'
-                : `${searchedOrder.delivery_address}, ${searchedOrder.city} - ${searchedOrder.pin_code}`}
-            </p>
+          {/* Fulfilment Box & Invoice Button */}
+          <div className="p-4 bg-slate-50 rounded-2xl border border-slate-100 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="space-y-1.5">
+              <p className="font-bold text-slate-800">
+                {searchedOrder.fulfilment_type === 'pickup' ? '🏪 Pickup Address:' : '🚚 Delivery Address:'}
+              </p>
+              <p className="text-slate-600">
+                {searchedOrder.fulfilment_type === 'pickup'
+                  ? 'Chetan Stationers, Station Road, Talegaon Dabhade, Pune 410506 (Ph: +91 78409 73494)'
+                  : `${searchedOrder.delivery_address}, ${searchedOrder.city} - ${searchedOrder.pin_code}`}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setInvoiceOrder(searchedOrder)}
+              className="shrink-0 px-4 py-2.5 bg-stationer-navy hover:bg-slate-800 text-white font-bold rounded-xl flex items-center justify-center gap-1.5 shadow-sm transition-all"
+            >
+              <Printer className="w-4 h-4" />
+              <span>Print GST Invoice</span>
+            </button>
           </div>
         </div>
+      )}
+
+      {invoiceOrder && (
+        <GstInvoiceModal order={invoiceOrder} onClose={() => setInvoiceOrder(null)} />
       )}
 
       {/* Logged in customer's order history */}

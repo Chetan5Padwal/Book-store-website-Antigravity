@@ -155,7 +155,7 @@ export default function ProductsPage() {
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
             <h1 className="text-2xl sm:text-3xl font-serif font-black text-slate-900 tracking-tight">
-              Chaitanya Shop Catalogue
+              Chetan Shop Catalogue
             </h1>
             <p className="text-xs sm:text-sm text-slate-500 mt-1">
               Showing {totalProducts} verified products in stock at our Talegaon shop

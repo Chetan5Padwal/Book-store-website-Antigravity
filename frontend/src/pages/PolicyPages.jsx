@@ -57,7 +57,7 @@ export default function PolicyPages() {
             <p className="text-slate-500">Last updated: November 2026</p>
 
             <p>
-              Welcome to <strong>Chaitanya Stationers, Talegaon</strong>. We value your trust and are committed to protecting your personal information.
+              Welcome to <strong>Chetan Stationers, Talegaon</strong>. We value your trust and are committed to protecting your personal information.
             </p>
 
             <h3 className="font-bold text-slate-800 text-base">1. Information We Collect</h3>
@@ -83,7 +83,7 @@ export default function PolicyPages() {
             <p className="text-slate-500">Last updated: November 2026</p>
 
             <p>
-              By accessing or purchasing from <strong>Chaitanya Stationers, Talegaon</strong>, you agree to comply with the terms and conditions outlined below.
+              By accessing or purchasing from <strong>Chetan Stationers, Talegaon</strong>, you agree to comply with the terms and conditions outlined below.
             </p>
 
             <h3 className="font-bold text-slate-800 text-base">1. Product Pricing & Availability</h3>
@@ -110,7 +110,7 @@ export default function PolicyPages() {
 
             <h3 className="font-bold text-slate-800 text-base">2. Defective or Misprinted Books</h3>
             <p>
-              If a textbook has missing pages, inverted binding, or publisher misprints, Chaitanya Stationers offers a <strong>7-Day Free Replacement</strong> at our Talegaon counter upon presentation of the book and order receipt.
+              If a textbook has missing pages, inverted binding, or publisher misprints, Chetan Stationers offers a <strong>7-Day Free Replacement</strong> at our Talegaon counter upon presentation of the book and order receipt.
             </p>
 
             <h3 className="font-bold text-slate-800 text-base">3. Refund Processing Time</h3>

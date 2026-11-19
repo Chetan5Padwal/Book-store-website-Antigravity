@@ -330,7 +330,7 @@ def download_sample_csv(admin: User = Depends(get_current_admin)):
     return Response(
         content=csv_text,
         media_type="text/csv",
-        headers={"Content-Disposition": "attachment; filename=chaitanya_stationers_inventory_template.csv"}
+        headers={"Content-Disposition": "attachment; filename=chetan_stationers_inventory_template.csv"}
     )
 
 # ---------------- Coupons Management ----------------

@@ -48,7 +48,7 @@ export default function LoginPage() {
             Sign In to Your Account
           </h1>
           <p className="text-xs text-slate-500">
-            Chaitanya Stationers, Talegaon Customer & Admin Portal
+            Chetan Stationers, Talegaon Customer & Admin Portal
           </p>
         </div>
 

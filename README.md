@@ -1,6 +1,6 @@
-# Chaitanya Stationers, Talegaon – Full-Stack E-Commerce Platform
+# Chetan Stationers, Talegaon – Full-Stack E-Commerce Platform
 
-A complete, modern, responsive e-commerce web application developed for **Chaitanya Stationers**, located at Station Road, Talegaon Dabhade, Pune, Maharashtra.
+A complete, modern, responsive e-commerce web application developed for **Chetan Stationers**, located at Station Road, Talegaon Dabhade, Pune, Maharashtra.
 
 The platform enables customers to discover and search the physical shop's genuine inventory of school and college textbooks (Maharashtra State Board Balbharati, NCERT, CBSE, Navneet digests), stationery items, and office supplies; purchase online with Razorpay digital payments (UPI, Cards, Netbanking); and choose between doorstep home delivery or instant in-store pickup.
 
@@ -153,7 +153,7 @@ npm.cmd run dev
 
 | Role | Email | Password | Access Privileges |
 | :--- | :--- | :--- | :--- |
-| **Administrator** | `admin@chaitanyastationers.com` | `admin123` | Full Admin Dashboard (`/admin`), inventory management, order status update, CSV bulk import, coupon management |
+| **Administrator** | `admin@chetanstationers.com` | `admin123` | Full Admin Dashboard (`/admin`), inventory management, order status update, CSV bulk import, coupon management |
 | **Customer** | `customer@gmail.com` | `customer123` | Catalogue browsing, cart checkout, saved addresses, order tracking, review posting |
 
 *(Note: The login page includes convenient **1-Click Demo Fill** buttons for immediate testing).*
@@ -162,9 +162,9 @@ npm.cmd run dev
 
 ## 🏢 Physical Shop Details
 
-- **Business Name**: Chaitanya Stationers
+- **Business Name**: Chetan Stationers
 - **Location**: Station Road, Near Railway Station, Talegaon Dabhade, Pune, Maharashtra 410506
-- **Phone**: +91 98220 12345
+- **Phone**: +91 78409 73494
 - **WhatsApp Support**: Direct click-to-chat integration enabled
 - **Working Hours**: Monday – Sunday: 9:00 AM – 9:30 PM (Open All 7 Days)
 # Book-store-website-Antigravity

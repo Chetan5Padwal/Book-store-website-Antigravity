@@ -1,6 +1,5 @@
 import hmac
 import hashlib
-import json
 import logging
 from typing import Dict, Any, Optional
 import razorpay
@@ -9,71 +8,107 @@ from backend.app.core.config import settings
 
 logger = logging.getLogger(__name__)
 
+
 class RazorpayService:
     def __init__(self):
-        self.key_id = settings.RAZORPAY_KEY_ID
-        self.key_secret = settings.RAZORPAY_KEY_SECRET
-        self.webhook_secret = settings.RAZORPAY_WEBHOOK_SECRET
-        
-        # Initialize client
-        try:
-            self.client = razorpay.Client(auth=(self.key_id, self.key_secret))
-        except Exception as e:
-            logger.error(f"Failed to initialize Razorpay Client: {e}")
-            self.client = None
+        self.mode = (settings.PAYMENT_MODE or "live").strip().lower()
+        self.key_id = (settings.RAZORPAY_KEY_ID or "").strip()
+        self.key_secret = (settings.RAZORPAY_KEY_SECRET or "").strip()
+        self.webhook_secret = (settings.RAZORPAY_WEBHOOK_SECRET or "").strip()
+
+        self.client = None
+        if self.is_razorpay_configured():
+            try:
+                self.client = razorpay.Client(auth=(self.key_id, self.key_secret))
+            except Exception as e:
+                logger.error(f"Failed to initialize Razorpay Client: {e}")
+                self.client = None
+
+    def is_razorpay_configured(self) -> bool:
+        """
+        Returns True only when real Razorpay API keys (rzp_live_* or rzp_test_*)
+        and non-placeholder secrets are configured.
+        """
+        if not self.key_id or not self.key_secret:
+            return False
+        if "REPLACE_WITH" in self.key_id or "REPLACE_WITH" in self.key_secret:
+            return False
+        if not (self.key_id.startswith("rzp_live_") or self.key_id.startswith("rzp_test_")):
+            return False
+        if self.mode == "live" and not self.key_id.startswith("rzp_live_"):
+            logger.warning("PAYMENT_MODE is 'live' but RAZORPAY_KEY_ID does not start with 'rzp_live_'.")
+            return False
+        return True
 
     def create_order(self, amount: float, receipt: str, notes: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
         """
-        Creates a Razorpay order in paise (INR).
+        Creates a verified Razorpay order in paise (INR) on the backend.
         1 INR = 100 paise.
         """
         amount_in_paise = int(round(amount * 100))
+        if amount_in_paise <= 0:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Order total must be greater than ₹0 for online payment."
+            )
+
+        # Offline simulator is ONLY allowed if PAYMENT_MODE is explicitly set to "simulator"
+        if self.mode == "simulator":
+            mock_order_id = f"order_sim_{receipt.replace('-', '_')}"
+            logger.info(f"[SIMULATOR MODE] Created simulated Razorpay order: {mock_order_id}")
+            return {
+                "id": mock_order_id,
+                "amount": amount_in_paise,
+                "currency": "INR",
+                "receipt": receipt,
+                "status": "created"
+            }
+
+        if not self.is_razorpay_configured() or not self.client:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail=(
+                    "Online payments (Razorpay) are not activated yet. "
+                    "Please choose Cash on Delivery or Pay at Shop, or configure live Razorpay API keys."
+                )
+            )
+
         data = {
             "amount": amount_in_paise,
             "currency": "INR",
             "receipt": receipt,
             "notes": notes or {
-                "store": "Chaitanya Stationers, Talegaon",
+                "store": "Chetan Stationers, Talegaon",
                 "receipt": receipt
             },
-            "payment_capture": 1  # Auto capture payment
+            "payment_capture": 1  # Auto-capture payment upon authorization
         }
-        
+
         try:
-            if not self.client:
-                raise Exception("Razorpay client is not initialized")
             order = self.client.order.create(data=data)
             return order
         except Exception as e:
-            logger.error(f"Error creating Razorpay order: {e}")
-            # If in local test mode and mock credentials are used, return deterministic test order response
-            if "test" in self.key_id.lower() or not self.key_id:
-                mock_order_id = f"order_test_{receipt.replace('-', '_')}"
-                logger.info(f"Using mock Razorpay test order: {mock_order_id}")
-                return {
-                    "id": mock_order_id,
-                    "amount": amount_in_paise,
-                    "currency": "INR",
-                    "receipt": receipt,
-                    "status": "created"
-                }
+            logger.error(f"Razorpay order creation failed for {receipt}: {e}")
             raise HTTPException(
-                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail=f"Razorpay order creation failed: {str(e)}"
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail="Could not initialize Razorpay checkout. Please try again or use Cash on Delivery."
             )
 
     def verify_payment_signature(
         self, razorpay_order_id: str, razorpay_payment_id: str, razorpay_signature: str
     ) -> bool:
         """
-        Verifies Razorpay HMAC SHA256 payment signature.
-        Never trust client-side success blindly.
+        Verifies Razorpay HMAC SHA256 payment signature on the server.
+        Never marks an order as paid from frontend responses alone.
         """
-        try:
-            # Check for simulated test signature in development
-            if razorpay_signature == "test_signature_approved" and "test" in self.key_id.lower():
-                return True
+        if self.mode == "simulator" and razorpay_signature == "simulator_signature_approved":
+            return True
 
+        if not self.key_secret:
+            logger.error("RAZORPAY_KEY_SECRET is missing; cannot verify signature.")
+            return False
+
+        try:
             msg = f"{razorpay_order_id}|{razorpay_payment_id}"
             generated_signature = hmac.new(
                 self.key_secret.encode("utf-8"),
@@ -91,12 +126,13 @@ class RazorpayService:
 
     def verify_webhook_signature(self, webhook_body: bytes, webhook_signature: str) -> bool:
         """
-        Verifies incoming Razorpay webhook signature using webhook secret.
+        Strictly verifies incoming Razorpay webhook signature using RAZORPAY_WEBHOOK_SECRET.
+        Rejects webhooks if webhook secret is not configured.
         """
-        if not self.webhook_secret:
-            logger.warning("No Razorpay webhook secret configured. Skipping signature check in test mode.")
-            return True
-            
+        if not self.webhook_secret or "REPLACE_WITH" in self.webhook_secret:
+            logger.error("RAZORPAY_WEBHOOK_SECRET is not configured; rejecting unverified webhook.")
+            return False
+
         try:
             expected_signature = hmac.new(
                 self.webhook_secret.encode("utf-8"),
@@ -107,5 +143,6 @@ class RazorpayService:
         except Exception as e:
             logger.error(f"Webhook signature verification error: {e}")
             return False
+
 
 razorpay_service = RazorpayService()

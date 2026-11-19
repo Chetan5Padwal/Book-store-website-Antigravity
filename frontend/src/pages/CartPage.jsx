@@ -57,7 +57,7 @@ export default function CartPage() {
         </div>
         <h2 className="text-2xl font-serif font-bold text-slate-800">Your Cart is Empty</h2>
         <p className="text-sm text-slate-500 max-w-md mx-auto">
-          Explore school and college textbooks, digests, question banks, and stationery products from Chaitanya Stationers, Talegaon.
+          Explore school and college textbooks, digests, question banks, and stationery products from Chetan Stationers, Talegaon.
         </p>
         <Link
           to="/products"

@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useLocation, useNavigate, Link } from 'react-router-dom';
 import { 
   Store, Truck, ShieldCheck, CreditCard, AlertCircle, 
-  ArrowLeft, CheckCircle2, Loader2, MapPin 
+  ArrowLeft, CheckCircle2, Loader2, MapPin, Banknote 
 } from 'lucide-react';
 import { useCart } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
@@ -27,8 +27,36 @@ export default function CheckoutPage() {
   const [pinCode, setPinCode] = useState('410506');
   const [city, setCity] = useState('Talegaon Dabhade');
   const [orderNotes, setOrderNotes] = useState('');
-  const [paymentMethod, setPaymentMethod] = useState('razorpay'); // 'razorpay' or 'store_pay'
+  const [paymentMethod, setPaymentMethod] = useState('razorpay'); // 'razorpay', 'cod', or 'store_pay'
   const [couponCode, setCouponCode] = useState(initialCoupon);
+  const [paymentConfig, setPaymentConfig] = useState({
+    razorpay_configured: true,
+    cod_enabled: true,
+    store_pay_enabled: true,
+  });
+
+  // Fetch non-secret payment configuration from backend
+  useEffect(() => {
+    paymentService.getConfig()
+      .then((res) => {
+        if (res.data) {
+          setPaymentConfig(res.data);
+          if (!res.data.razorpay_configured && res.data.cod_enabled) {
+            setPaymentMethod('cod');
+          }
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  // Keep payment method compatible when switching between Home Delivery and Store Pickup
+  useEffect(() => {
+    if (fulfilmentType === 'delivery' && paymentMethod === 'store_pay') {
+      setPaymentMethod(paymentConfig.razorpay_configured ? 'razorpay' : 'cod');
+    } else if (fulfilmentType === 'pickup' && paymentMethod === 'cod') {
+      setPaymentMethod('store_pay');
+    }
+  }, [fulfilmentType, paymentMethod, paymentConfig.razorpay_configured]);
 
   // Flow State
   const [loading, setLoading] = useState(false);
@@ -99,8 +127,8 @@ export default function CheckoutPage() {
       const orderRes = await orderService.createOrder(orderPayload);
       const createdOrder = orderRes.data;
 
-      // 2. If Payment Method is "store_pay" (Pay on Pickup at Talegaon shop)
-      if (paymentMethod === 'store_pay') {
+      // 2. If Payment Method is "store_pay" (Pay at Shop) or "cod" (Cash on Delivery)
+      if (paymentMethod === 'store_pay' || paymentMethod === 'cod') {
         clearCart();
         navigate(`/order-success/${createdOrder.id}`);
         return;
@@ -140,7 +168,7 @@ export default function CheckoutPage() {
           Checkout & Digital Payment
         </h1>
         <p className="text-xs sm:text-sm text-slate-500">
-          Chaitanya Stationers, Station Road, Talegaon Dabhade
+          Chetan Stationers, Station Road, Talegaon Dabhade
         </p>
       </div>
 
@@ -195,7 +223,7 @@ export default function CheckoutPage() {
                   required
                   value={customerPhone}
                   onChange={(e) => setCustomerPhone(e.target.value)}
-                  placeholder="e.g. 98220 12345"
+                  placeholder="e.g. 78409 73494"
                   className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-amber-500"
                 />
               </div>
@@ -256,7 +284,7 @@ export default function CheckoutPage() {
                   />
                 </div>
                 <p className="text-[11px] text-slate-500 mt-2">
-                  Pick up ready-packed order from Chaitanya Stationers shop in 1 hr. <strong>₹0 Delivery Fee</strong>.
+                  Pick up ready-packed order from Chetan Stationers shop in 1 hr. <strong>₹0 Delivery Fee</strong>.
                 </p>
               </label>
             </div>
@@ -334,10 +362,12 @@ export default function CheckoutPage() {
                   <CreditCard className="w-5 h-5 text-stationer-navy" />
                   <div>
                     <strong className="text-xs sm:text-sm text-slate-900 block">
-                      Pay Online via Razorpay (UPI, Google Pay, Cards, NetBanking)
+                      Pay Online via Razorpay (UPI, QR, Google Pay, PhonePe, Cards, NetBanking)
                     </strong>
                     <span className="text-[11px] text-slate-500">
-                      Instant verification, zero fee, official Razorpay Test integration.
+                      {paymentConfig.razorpay_configured
+                        ? 'Instant payment verification, 100% secure Razorpay checkout.'
+                        : 'Live Razorpay keys pending setup — choose Cash on Delivery or Pay at Shop meanwhile.'}
                     </span>
                   </div>
                 </div>
@@ -350,7 +380,36 @@ export default function CheckoutPage() {
                 />
               </label>
 
-              {fulfilmentType === 'pickup' && (
+              {fulfilmentType === 'delivery' && paymentConfig.cod_enabled && (
+                <label
+                  className={`p-4 rounded-2xl border cursor-pointer flex items-center justify-between transition-all ${
+                    paymentMethod === 'cod'
+                      ? 'border-amber-500 bg-amber-50/40 ring-1 ring-amber-500'
+                      : 'border-slate-200 hover:border-slate-300'
+                  }`}
+                >
+                  <div className="flex items-center gap-3">
+                    <Banknote className="w-5 h-5 text-emerald-600" />
+                    <div>
+                      <strong className="text-xs sm:text-sm text-slate-900 block">
+                        Cash on Delivery (COD — Cash or UPI at Doorstep)
+                      </strong>
+                      <span className="text-[11px] text-slate-500">
+                        Pay cash or scan UPI QR when your books are delivered in Talegaon.
+                      </span>
+                    </div>
+                  </div>
+                  <input
+                    type="radio"
+                    name="payment"
+                    checked={paymentMethod === 'cod'}
+                    onChange={() => setPaymentMethod('cod')}
+                    className="text-amber-600 focus:ring-amber-500"
+                  />
+                </label>
+              )}
+
+              {fulfilmentType === 'pickup' && paymentConfig.store_pay_enabled && (
                 <label
                   className={`p-4 rounded-2xl border cursor-pointer flex items-center justify-between transition-all ${
                     paymentMethod === 'store_pay'
@@ -365,7 +424,7 @@ export default function CheckoutPage() {
                         Pay Cash / UPI at Shop on Pickup
                       </strong>
                       <span className="text-[11px] text-slate-500">
-                        Pay directly when collecting your books at Chaitanya Stationers shop.
+                        Pay directly when collecting your books at Chetan Stationers shop.
                       </span>
                     </div>
                   </div>
@@ -441,7 +500,11 @@ export default function CheckoutPage() {
                 <>
                   <CheckCircle2 className="w-4 h-4" />
                   <span>
-                    {paymentMethod === 'razorpay' ? 'Proceed to Razorpay Payment' : 'Confirm Store Pickup Order'}
+                    {paymentMethod === 'razorpay'
+                      ? 'Pay Online via Razorpay'
+                      : paymentMethod === 'cod'
+                      ? 'Place Cash on Delivery Order'
+                      : 'Confirm Store Pickup Order'}
                   </span>
                 </>
               )}

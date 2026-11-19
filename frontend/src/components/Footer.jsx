@@ -16,7 +16,7 @@ export default function Footer() {
               </div>
               <div>
                 <h3 className="text-lg font-serif font-bold text-white tracking-wide">
-                  CHAITANYA STATIONERS
+                  CHETAN STATIONERS
                 </h3>
                 <p className="text-xs text-amber-400 font-medium">Talegaon Dabhade, Pune</p>
               </div>
@@ -98,7 +98,7 @@ export default function Footer() {
               </li>
               <li>
                 <a 
-                  href="https://wa.me/919822012345?text=Hello%20Chaitanya%20Stationers,%20I%20need%20assistance"
+                  href="https://wa.me/917840973494?text=Hello%20Chetan%20Stationers,%20I%20need%20assistance"
                   target="_blank" 
                   rel="noreferrer"
                   className="hover:text-emerald-400 flex items-center gap-1.5 transition-colors"
@@ -123,14 +123,14 @@ export default function Footer() {
             </div>
             <div className="flex items-center gap-2.5 text-sm">
               <Phone className="w-4 h-4 text-amber-400 shrink-0" />
-              <a href="tel:+919822012345" className="hover:text-white transition-colors">
-                +91 98220 12345
+              <a href="tel:+917840973494" className="hover:text-white transition-colors">
+                +91 78409 73494
               </a>
             </div>
             <div className="flex items-center gap-2.5 text-sm">
               <Mail className="w-4 h-4 text-amber-400 shrink-0" />
-              <a href="mailto:chaitanyastationers.talegaon@gmail.com" className="hover:text-white transition-colors">
-                chaitanyastationers.talegaon@gmail.com
+              <a href="mailto:chetanstationers.talegaon@gmail.com" className="hover:text-white transition-colors">
+                chetanstationers.talegaon@gmail.com
               </a>
             </div>
             <div className="flex items-start gap-2.5 text-sm text-slate-400 pt-1">
@@ -142,7 +142,7 @@ export default function Footer() {
 
         {/* Bottom Bar: Payments & Copyright */}
         <div className="pt-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-400">
-          <p>© {new Date().getFullYear()} Chaitanya Stationers, Talegaon. All rights reserved.</p>
+          <p>© {new Date().getFullYear()} Chetan Stationers, Talegaon. All rights reserved.</p>
           <div className="flex items-center gap-3">
             <span className="flex items-center gap-1.5 text-slate-300">
               <CreditCard className="w-4 h-4 text-amber-400" />

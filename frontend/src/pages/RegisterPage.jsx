@@ -50,7 +50,7 @@ export default function RegisterPage() {
             Create Customer Account
           </h1>
           <p className="text-xs text-slate-500">
-            Join Chaitanya Stationers for faster checkouts and order tracking
+            Join Chetan Stationers for faster checkouts and order tracking
           </p>
         </div>
 
@@ -99,7 +99,7 @@ export default function RegisterPage() {
                 type="tel"
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
-                placeholder="e.g. 98220 12345"
+                placeholder="e.g. 78409 73494"
                 className="w-full pl-9 pr-3 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-amber-500 text-sm"
               />
               <Phone className="w-4 h-4 text-slate-400 absolute left-3 top-3" />

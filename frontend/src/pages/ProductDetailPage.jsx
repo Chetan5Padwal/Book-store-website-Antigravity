@@ -68,7 +68,7 @@ export default function ProductDetailPage() {
     return (
       <div className="max-w-7xl mx-auto px-4 py-16 text-center">
         <div className="w-12 h-12 border-4 border-amber-500 border-t-transparent rounded-full animate-spin mx-auto mb-4" />
-        <p className="text-sm text-slate-500 font-medium">Loading product details from Chaitanya Stationers...</p>
+        <p className="text-sm text-slate-500 font-medium">Loading product details from Chetan Stationers...</p>
       </div>
     );
   }

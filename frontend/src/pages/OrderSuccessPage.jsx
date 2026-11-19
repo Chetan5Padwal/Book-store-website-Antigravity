@@ -2,15 +2,17 @@ import React, { useEffect, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { 
   CheckCircle2, ShoppingBag, Truck, Store, MapPin, 
-  Phone, ArrowRight, MessageSquare, Clock 
+  Phone, ArrowRight, MessageSquare, Clock, Printer 
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { orderService } from '../services/api';
+import GstInvoiceModal from '../components/GstInvoiceModal';
 
 export default function OrderSuccessPage() {
   const { orderId } = useParams();
   const [order, setOrder] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [showInvoice, setShowInvoice] = useState(false);
 
   useEffect(() => {
     // Launch celebratory confetti
@@ -57,7 +59,7 @@ export default function OrderSuccessPage() {
             Thank You, {order?.customer_name || 'Valued Customer'}!
           </h1>
           <p className="text-sm text-slate-500 mt-1">
-            Your order has been booked with <strong>Chaitanya Stationers, Talegaon</strong>.
+            Your order has been booked with <strong>Chetan Stationers, Talegaon</strong>.
           </p>
         </div>
 
@@ -95,7 +97,7 @@ export default function OrderSuccessPage() {
 
               {order.fulfilment_type === 'pickup' ? (
                 <p className="text-slate-600 leading-relaxed">
-                  Collect from: <strong>Chaitanya Stationers</strong>, Station Road, Talegaon Dabhade. Please mention Order ID <strong>{order.id}</strong> at the counter.
+                  Collect from: <strong>Chetan Stationers</strong>, Station Road, Talegaon Dabhade. Please mention Order ID <strong>{order.id}</strong> at the counter.
                 </p>
               ) : (
                 <p className="text-slate-600 leading-relaxed">
@@ -116,7 +118,16 @@ export default function OrderSuccessPage() {
                 </span>
               </div>
               <p className="text-slate-600">
-                Method: <strong className="capitalize">{order.payment_method}</strong>
+                Method:{' '}
+                <strong>
+                  {order.payment_method === 'razorpay'
+                    ? 'Online (Razorpay)'
+                    : order.payment_method === 'cod'
+                    ? 'Cash on Delivery (Cash / UPI)'
+                    : order.payment_method === 'store_pay'
+                    ? 'Pay Cash / UPI at Shop on Pickup'
+                    : order.payment_method}
+                </strong>
               </p>
               <p className="text-slate-600">
                 Total Amount: <strong className="text-slate-900 font-serif text-sm">₹{order.total_amount.toFixed(2)}</strong>
@@ -146,6 +157,17 @@ export default function OrderSuccessPage() {
 
       {/* Helpful Actions */}
       <div className="flex flex-col sm:flex-row items-center gap-4">
+        {order && (
+          <button
+            type="button"
+            onClick={() => setShowInvoice(true)}
+            className="w-full sm:flex-1 py-3.5 px-4 rounded-2xl bg-stationer-amber hover:bg-stationer-gold text-white font-bold text-xs sm:text-sm text-center shadow-md transition-all flex items-center justify-center gap-2"
+          >
+            <Printer className="w-4 h-4" />
+            <span>Print / Save GST Invoice</span>
+          </button>
+        )}
+
         <Link
           to={`/orders?track=${orderId}`}
           className="w-full sm:flex-1 py-3.5 px-4 rounded-2xl bg-stationer-navy hover:bg-slate-800 text-white font-bold text-xs sm:text-sm text-center shadow-md transition-all flex items-center justify-center gap-2"
@@ -155,7 +177,7 @@ export default function OrderSuccessPage() {
         </Link>
 
         <a
-          href={`https://wa.me/919822012345?text=Namaste%20Chaitanya%20Stationers,%20I%20have%20placed%20Order%20${orderId}.%20Please%20confirm.`}
+          href={`https://wa.me/917840973494?text=Namaste%20Chetan%20Stationers,%20I%20have%20placed%20Order%20${orderId}.%20Please%20confirm.`}
           target="_blank"
           rel="noreferrer"
           className="w-full sm:flex-1 py-3.5 px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs sm:text-sm text-center shadow-md transition-all flex items-center justify-center gap-2"
@@ -167,9 +189,13 @@ export default function OrderSuccessPage() {
 
       <div className="text-center pt-2">
         <Link to="/products" className="text-xs font-semibold text-stationer-amber hover:underline">
-          Continue Browsing Chaitanya Stationers Catalogue
+          Continue Browsing Chetan Stationers Catalogue
         </Link>
       </div>
+
+      {showInvoice && order && (
+        <GstInvoiceModal order={order} onClose={() => setShowInvoice(false)} />
+      )}
 
     </div>
   );

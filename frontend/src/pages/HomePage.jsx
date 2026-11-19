@@ -324,12 +324,12 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* Why Choose Chaitanya Stationers */}
+      {/* Why Choose Chetan Stationers */}
       <section className="bg-slate-100/70 py-16 border-y border-slate-200">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="text-center max-w-2xl mx-auto mb-12">
             <h2 className="text-2xl sm:text-3xl font-serif font-black text-slate-900">
-              Why Talegaon Prefers Chaitanya Stationers
+              Why Talegaon Prefers Chetan Stationers
             </h2>
             <p className="text-sm text-slate-500 mt-2">
               Combining 15+ years of trusted local service with the ease of modern online ordering.

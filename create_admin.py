@@ -1,5 +1,5 @@
 """
-Chaitanya Stationers, Talegaon
+Chetan Stationers, Talegaon
 Admin Account Setup & Password Reset Utility
 
 Run this script in terminal to create or update your private Admin account:
@@ -19,10 +19,10 @@ def setup_admin():
     db = SessionLocal()
 
     print("=======================================================")
-    print("  CHAITANYA STATIONERS - PRIVATE ADMIN SETUP UTILITY  ")
+    print("  CHETAN STATIONERS - PRIVATE ADMIN SETUP UTILITY  ")
     print("=======================================================\n")
 
-    email = input("Enter your personal Admin Email (e.g. owner@chaitanyastationers.com): ").strip().lower()
+    email = input("Enter your personal Admin Email (e.g. owner@chetanstationers.com): ").strip().lower()
     if not email or "@" not in email:
         print("Error: Please provide a valid email address.")
         db.close()
@@ -69,14 +69,14 @@ def setup_admin():
         print(f"\n[SUCCESS] New private Admin account '{email}' created successfully!")
 
     # Ask if user wants to delete the default demo admin
-    demo_admin = db.query(User).filter(User.email == "admin@chaitanyastationers.com").first()
+    demo_admin = db.query(User).filter(User.email == "admin@chetanstationers.com").first()
     if demo_admin and demo_admin.email != email:
-        print("\nNote: A default demo admin account (admin@chaitanyastationers.com) currently exists.")
+        print("\nNote: A default demo admin account (admin@chetanstationers.com) currently exists.")
         remove_demo = input("Do you want to DELETE the demo admin account now? (y/n) [Recommended: y]: ").strip().lower()
         if remove_demo in ['y', 'yes', '']:
             db.delete(demo_admin)
             db.commit()
-            print("[SUCCESS] Demo admin account (admin@chaitanyastationers.com) has been permanently removed.")
+            print("[SUCCESS] Demo admin account (admin@chetanstationers.com) has been permanently removed.")
 
     db.close()
     print("\n-------------------------------------------------------")

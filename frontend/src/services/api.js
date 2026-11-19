@@ -64,6 +64,7 @@ export const orderService = {
 };
 
 export const paymentService = {
+  getConfig: () => api.get('/payments/config'),
   createRazorpayOrder: (orderId) => api.post('/payments/razorpay-order', { order_id: orderId }),
   verifyPayment: (paymentData) => api.post('/payments/verify', paymentData),
 };

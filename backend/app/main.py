@@ -29,24 +29,27 @@ async def lifespan(app: FastAPI):
     yield
     # Shutdown logic if any
 
+is_prod = settings.ENVIRONMENT.strip().lower() == "production"
+
 app = FastAPI(
     title=settings.PROJECT_NAME,
-    description="Full-stack e-commerce REST API for Chaitanya Stationers, Talegaon, Maharashtra",
+    description="Full-stack e-commerce REST API for Chetan Stationers, Talegaon, Maharashtra",
     version="1.0.0",
-    lifespan=lifespan
+    lifespan=lifespan,
+    docs_url=None if is_prod else "/docs",
+    redoc_url=None if is_prod else "/redoc",
+    openapi_url=None if is_prod else "/openapi.json",
 )
 
 # CORS setup for frontend
+allowed_origins = [o.strip() for o in settings.ALLOWED_ORIGINS.split(",") if o.strip()]
+if not is_prod:
+    allowed_origins.append("*")
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://localhost:3000",
-        "http://localhost:5173",
-        "http://127.0.0.1:3000",
-        "http://127.0.0.1:5173",
-        "*"
-    ],
-    allow_credentials=True,
+    allow_origins=allowed_origins,
+    allow_credentials=not ("*" in allowed_origins),
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -67,7 +70,7 @@ app.include_router(contact.router, prefix=settings.API_V1_STR)
 @app.get("/")
 def root():
     return {
-        "store": "Chaitanya Stationers, Talegaon",
+        "store": "Chetan Stationers, Talegaon",
         "status": "Online",
         "location": "Talegaon Dabhade, Pune, Maharashtra",
         "docs": "/docs",
@@ -76,4 +79,4 @@ def root():
 
 @app.get("/api/health")
 def health_check():
-    return {"status": "healthy", "service": "Chaitanya Stationers Backend API"}
+    return {"status": "healthy", "service": "Chetan Stationers Backend API"}

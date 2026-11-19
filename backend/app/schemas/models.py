@@ -248,7 +248,7 @@ class OrderStatusUpdate(BaseModel):
 
 # ----------------- Razorpay Schemas -----------------
 class RazorpayOrderCreate(BaseModel):
-    order_id: str  # Chaitanya internal order ID
+    order_id: str  # Chetan internal order ID
 
 class RazorpayOrderResponse(BaseModel):
     razorpay_order_id: str
@@ -256,7 +256,7 @@ class RazorpayOrderResponse(BaseModel):
     currency: str
     key_id: str
     order_id: str
-    business_name: str = "Chaitanya Stationers"
+    business_name: str = "Chetan Stationers"
     customer_name: str
     customer_email: str
     customer_phone: str

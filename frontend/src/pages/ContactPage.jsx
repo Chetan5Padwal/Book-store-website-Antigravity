@@ -7,12 +7,12 @@ import { contactService } from '../services/api';
 
 export default function ContactPage() {
   const [storeInfo, setStoreInfo] = useState({
-    store_name: "Chaitanya Stationers",
+    store_name: "Chetan Stationers",
     location: "Station Road, Talegaon Dabhade, Pune, Maharashtra 410506",
-    phone: "+91 98220 12345",
-    email: "chaitanyastationers.talegaon@gmail.com",
-    whatsapp: "919822012345",
-    whatsapp_link: "https://wa.me/919822012345?text=Hello%20Chaitanya%20Stationers",
+    phone: "+91 78409 73494",
+    email: "chetanstationers.talegaon@gmail.com",
+    whatsapp: "917840973494",
+    whatsapp_link: "https://wa.me/917840973494?text=Hello%20Chetan%20Stationers",
     google_maps_embed: "https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d3778.694247852969!2d73.67389147519702!3d18.72264628240899!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x3bc2b1da79f3dbb7%3A0x6b4f7a2db12b489!2sTalegaon%20Dabhade%2C%20Maharashtra!5e0!3m2!1sen!2sin!4v1700000000000!5m2!1sen!2sin",
     business_hours: "Monday - Sunday: 9:00 AM - 9:30 PM (Open 7 Days)",
   });
@@ -76,7 +76,7 @@ export default function ContactPage() {
           <div className="bg-white p-6 sm:p-8 rounded-3xl border border-slate-200/80 shadow-sm space-y-6">
             <h2 className="font-serif font-bold text-lg text-slate-900 border-b border-slate-100 pb-3 flex items-center gap-2">
               <Store className="w-5 h-5 text-stationer-navy" />
-              <span>Chaitanya Stationers</span>
+              <span>Chetan Stationers</span>
             </h2>
 
             <div className="space-y-4 text-xs sm:text-sm">
@@ -143,7 +143,7 @@ export default function ContactPage() {
               <CheckCircle2 className="w-10 h-10 text-emerald-600 mx-auto" />
               <h3 className="text-base font-bold text-emerald-900">Message Received!</h3>
               <p className="text-xs text-emerald-700">
-                Thank you for reaching out. The team at Chaitanya Stationers will review your message and reply promptly.
+                Thank you for reaching out. The team at Chetan Stationers will review your message and reply promptly.
               </p>
               <button
                 onClick={() => setSubmitted(false)}
@@ -194,7 +194,7 @@ export default function ContactPage() {
                     type="tel"
                     value={formData.phone}
                     onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
-                    placeholder="e.g. 98220 12345"
+                    placeholder="e.g. 78409 73494"
                     className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-amber-500"
                   />
                 </div>
@@ -258,7 +258,7 @@ export default function ContactPage() {
 
         <div className="w-full h-80 rounded-2xl overflow-hidden border border-slate-200">
           <iframe
-            title="Chaitanya Stationers Google Map"
+            title="Chetan Stationers Google Map"
             src={storeInfo.google_maps_embed}
             width="100%"
             height="100%"

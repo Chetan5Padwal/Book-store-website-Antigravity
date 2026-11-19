@@ -79,6 +79,22 @@ def create_order(
     if not order_in.items:
         raise HTTPException(status_code=400, detail="Cannot place an order with an empty cart.")
 
+    payment_method = (order_in.payment_method or "razorpay").strip().lower()
+    fulfilment_type = (order_in.fulfilment_type or "delivery").strip().lower()
+
+    if payment_method not in {"razorpay", "cod", "store_pay"}:
+        raise HTTPException(status_code=400, detail="Unsupported payment method.")
+    if payment_method == "cod":
+        if not settings.ENABLE_COD:
+            raise HTTPException(status_code=400, detail="Cash on Delivery is currently disabled.")
+        if fulfilment_type != "delivery":
+            raise HTTPException(status_code=400, detail="Cash on Delivery is only available for home delivery orders.")
+    if payment_method == "store_pay":
+        if not settings.ENABLE_STORE_PAY:
+            raise HTTPException(status_code=400, detail="Pay at Shop is currently disabled.")
+        if fulfilment_type != "pickup":
+            raise HTTPException(status_code=400, detail="Pay at Shop is only available for store pickup orders.")
+
     # 1. Verify stock availability and collect products
     items_to_check = [{"product_id": it.product_id, "quantity": it.quantity} for it in order_in.items]
     validated_products = inventory_service.verify_stock_availability(db, items_to_check)
@@ -147,7 +163,7 @@ def create_order(
         total_amount=total_amount,
         order_status="pending",
         payment_status="pending",
-        payment_method=order_in.payment_method
+        payment_method=payment_method
     )
     db.add(db_order)
     db.flush()
@@ -164,8 +180,8 @@ def create_order(
         )
         db.add(item_obj)
 
-    # If payment method is "store_pay" (Pay on Pickup at Talegaon shop), confirm order immediately and reserve inventory
-    if order_in.payment_method == "store_pay":
+    # For Cash on Delivery (cod) or Pay at Shop on Pickup (store_pay), confirm order and reserve inventory immediately
+    if payment_method in ("store_pay", "cod"):
         db_order.order_status = "confirmed"
         inventory_service.deduct_stock_for_order(db, db_order)
 

@@ -34,9 +34,9 @@ export default function Navbar() {
           </div>
           <div className="flex items-center gap-4 text-slate-300">
             <span className="hidden md:inline">🚚 Free Delivery above ₹499 in Talegaon & PCMC</span>
-            <a href="tel:+919822012345" className="flex items-center gap-1 hover:text-amber-400">
+            <a href="tel:+917840973494" className="flex items-center gap-1 hover:text-amber-400">
               <Phone className="w-3 h-3 text-amber-400" />
-              <span>+91 98220 12345</span>
+              <span>+91 78409 73494</span>
             </a>
           </div>
         </div>
@@ -54,7 +54,7 @@ export default function Navbar() {
             <div>
               <div className="flex items-center gap-1.5">
                 <span className="text-xl sm:text-2xl font-serif font-black tracking-tight text-stationer-navy">
-                  CHAITANYA
+                  CHETAN
                 </span>
                 <span className="text-xl sm:text-2xl font-sans font-bold text-stationer-amber">
                   STATIONERS
@@ -292,7 +292,7 @@ export default function Navbar() {
             onClick={() => setMobileMenuOpen(false)}
             className="block py-2 text-base font-medium text-slate-800 border-b border-slate-100"
           >
-            About Chaitanya Stationers
+            About Chetan Stationers
           </Link>
           <Link
             to="/contact"

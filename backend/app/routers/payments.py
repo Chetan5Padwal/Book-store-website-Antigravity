@@ -16,6 +16,23 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/payments", tags=["Payment Gateway - Razorpay"])
 
+
+@router.get("/config")
+def get_payment_config():
+    """
+    Public non-secret payment capabilities for the frontend checkout page.
+    Never exposes secret keys.
+    """
+    return {
+        "payment_mode": razorpay_service.mode,
+        "razorpay_configured": razorpay_service.is_razorpay_configured() or razorpay_service.mode == "simulator",
+        "cod_enabled": settings.ENABLE_COD,
+        "store_pay_enabled": settings.ENABLE_STORE_PAY,
+        "free_delivery_threshold": settings.FREE_DELIVERY_THRESHOLD,
+        "standard_delivery_charge": settings.STANDARD_DELIVERY_CHARGE,
+    }
+
+
 @router.post("/razorpay-order", response_model=RazorpayOrderResponse)
 def create_razorpay_payment_order(
     payload: RazorpayOrderCreate,
@@ -23,21 +40,23 @@ def create_razorpay_payment_order(
 ):
     """
     Step 1: Backend creates a verified Razorpay order for the customer's cart checkout.
-    Secret keys stay safely on the backend.
+    Secret keys stay safely on the backend and amounts are calculated server-side only.
     """
     order = db.query(Order).filter(Order.id == payload.order_id).first()
     if not order:
         raise HTTPException(status_code=404, detail="Order not found.")
 
+    if order.payment_method != "razorpay":
+        raise HTTPException(status_code=400, detail="This order is not configured for online Razorpay payment.")
+
     if order.payment_status == "paid":
         raise HTTPException(status_code=400, detail="This order has already been paid for.")
 
-    # Create Razorpay order via Razorpay API
     notes = {
         "order_id": order.id,
         "customer_email": order.customer_email,
         "customer_name": order.customer_name,
-        "store": "Chaitanya Stationers, Talegaon"
+        "store": "Chetan Stationers, Talegaon"
     }
 
     rzp_order = razorpay_service.create_order(
@@ -52,15 +71,16 @@ def create_razorpay_payment_order(
 
     return RazorpayOrderResponse(
         razorpay_order_id=rzp_order_id,
-        amount=rzp_order.get("amount", int(order.total_amount * 100)),
+        amount=rzp_order.get("amount", int(round(order.total_amount * 100))),
         currency="INR",
-        key_id=settings.RAZORPAY_KEY_ID,
+        key_id=razorpay_service.key_id,
         order_id=order.id,
-        business_name="Chaitanya Stationers, Talegaon",
+        business_name="Chetan Stationers, Talegaon",
         customer_name=order.customer_name,
         customer_email=order.customer_email,
         customer_phone=order.customer_phone
     )
+
 
 @router.post("/verify", response_model=OrderOut)
 def verify_payment(
@@ -68,14 +88,24 @@ def verify_payment(
     db: Session = Depends(get_db)
 ):
     """
-    Step 2: Server-side cryptographic signature verification of the Razorpay payment response.
-    Never marks order as paid without backend verification.
+    Step 2: Server-side cryptographic HMAC-SHA256 signature verification.
+    Idempotent and bound strictly to the order's server-created razorpay_order_id.
     """
     order = db.query(Order).filter(Order.id == payload.order_id).first()
     if not order:
         raise HTTPException(status_code=404, detail="Order not found.")
 
-    # Verify signature
+    # Idempotency guard: if already paid (e.g., via webhook), do not deduct stock twice
+    if order.payment_status == "paid":
+        return order
+
+    # Ensure the Razorpay order ID matches the one created by our backend for this order
+    if not order.razorpay_order_id or order.razorpay_order_id != payload.razorpay_order_id:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Razorpay order ID mismatch."
+        )
+
     is_valid = razorpay_service.verify_payment_signature(
         razorpay_order_id=payload.razorpay_order_id,
         razorpay_payment_id=payload.razorpay_payment_id,
@@ -91,21 +121,25 @@ def verify_payment(
         )
 
     # Record Payment entity
-    payment_record = Payment(
-        order_id=order.id,
-        payment_method="razorpay",
-        razorpay_order_id=payload.razorpay_order_id,
-        razorpay_payment_id=payload.razorpay_payment_id,
-        amount=order.total_amount,
-        currency="INR",
-        status="captured",
-        raw_response=json.dumps({
-            "order_id": payload.razorpay_order_id,
-            "payment_id": payload.razorpay_payment_id,
-            "signature": payload.razorpay_signature
-        })
-    )
-    db.add(payment_record)
+    existing_payment = db.query(Payment).filter(
+        Payment.razorpay_payment_id == payload.razorpay_payment_id
+    ).first()
+    if not existing_payment:
+        payment_record = Payment(
+            order_id=order.id,
+            payment_method="razorpay",
+            razorpay_order_id=payload.razorpay_order_id,
+            razorpay_payment_id=payload.razorpay_payment_id,
+            amount=order.total_amount,
+            currency="INR",
+            status="captured",
+            raw_response=json.dumps({
+                "order_id": payload.razorpay_order_id,
+                "payment_id": payload.razorpay_payment_id,
+                "signature": payload.razorpay_signature
+            })
+        )
+        db.add(payment_record)
 
     # Update Order statuses
     order.payment_status = "paid"
@@ -120,6 +154,7 @@ def verify_payment(
     db.refresh(order)
     return order
 
+
 @router.post("/webhook")
 async def razorpay_webhook(
     request: Request,
@@ -127,8 +162,9 @@ async def razorpay_webhook(
     db: Session = Depends(get_db)
 ):
     """
-    Step 3: Webhook endpoint for asynchronous payment updates from Razorpay servers.
-    Validates webhook signature before updating database.
+    Step 3: Webhook endpoint for asynchronous payment confirmation from Razorpay servers.
+    Handles payment.captured, order.paid, and payment.failed reliably even if the
+    customer closes their browser before /verify finishes.
     """
     body_bytes = await request.body()
     if not x_razorpay_signature:
@@ -142,33 +178,53 @@ async def razorpay_webhook(
         data = json.loads(body_bytes.decode("utf-8"))
         event = data.get("event")
         payload = data.get("payload", {})
-        
-        if event == "payment.captured":
+
+        if event in ("payment.captured", "order.paid"):
             payment_entity = payload.get("payment", {}).get("entity", {})
-            rzp_order_id = payment_entity.get("order_id")
+            rzp_order_id = payment_entity.get("order_id") or payload.get("order", {}).get("entity", {}).get("id")
             rzp_payment_id = payment_entity.get("id")
-            
+            pay_method = payment_entity.get("method", "razorpay")
+
             if rzp_order_id:
                 order = db.query(Order).filter(Order.razorpay_order_id == rzp_order_id).first()
                 if order and order.payment_status != "paid":
                     order.payment_status = "paid"
                     order.order_status = "confirmed"
-                    order.razorpay_payment_id = rzp_payment_id
+                    if rzp_payment_id:
+                        order.razorpay_payment_id = rzp_payment_id
+
+                    existing_payment = None
+                    if rzp_payment_id:
+                        existing_payment = db.query(Payment).filter(
+                            Payment.razorpay_payment_id == rzp_payment_id
+                        ).first()
+                    if not existing_payment:
+                        db.add(Payment(
+                            order_id=order.id,
+                            payment_method=f"razorpay_{pay_method}",
+                            razorpay_order_id=rzp_order_id,
+                            razorpay_payment_id=rzp_payment_id,
+                            amount=order.total_amount,
+                            currency="INR",
+                            status="captured",
+                            raw_response=json.dumps(payment_entity)
+                        ))
+
                     inventory_service.deduct_stock_for_order(db, order)
                     db.commit()
-                    logger.info(f"Order {order.id} marked as paid via webhook.")
+                    logger.info(f"Order {order.id} marked as paid via Razorpay webhook ({event}).")
 
         elif event == "payment.failed":
             payment_entity = payload.get("payment", {}).get("entity", {})
             rzp_order_id = payment_entity.get("order_id")
             if rzp_order_id:
                 order = db.query(Order).filter(Order.razorpay_order_id == rzp_order_id).first()
-                if order:
+                if order and order.payment_status != "paid":
                     order.payment_status = "failed"
                     db.commit()
                     logger.warning(f"Order {order.id} payment failed via webhook.")
 
         return {"status": "success", "event_processed": event}
     except Exception as e:
-        logger.error(f"Error handling webhook: {e}")
-        return {"status": "error", "message": str(e)}
+        logger.error(f"Error handling Razorpay webhook: {e}")
+        raise HTTPException(status_code=500, detail="Webhook processing error.")

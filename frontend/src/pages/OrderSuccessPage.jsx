@@ -177,13 +177,19 @@ export default function OrderSuccessPage() {
         </Link>
 
         <a
-          href={`https://wa.me/917840973494?text=Namaste%20Chetan%20Stationers,%20I%20have%20placed%20Order%20${orderId}.%20Please%20confirm.`}
+          href={`https://wa.me/917840973494?text=${encodeURIComponent(
+            order
+              ? `Namaste Chetan Stationers!\nOrder Confirmed: ${order.id}\nName: ${order.customer_name}\nPayment: ${order.payment_status.toUpperCase()} (${order.payment_method})\n\nItems:\n${(order.items || [])
+                  .map((it, i) => `${i + 1}. ${it.product_title} x${it.quantity} - ₹${Number(it.total_price).toFixed(0)}`)
+                  .join('\n')}\n\nTotal: ₹${Number(order.total_amount).toFixed(2)}`
+              : `Namaste Chetan Stationers, I have placed Order ${orderId}. Please confirm.`
+          )}`}
           target="_blank"
           rel="noreferrer"
           className="w-full sm:flex-1 py-3.5 px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs sm:text-sm text-center shadow-md transition-all flex items-center justify-center gap-2"
         >
           <MessageSquare className="w-4 h-4" />
-          <span>WhatsApp Shopkeeper</span>
+          <span>Share Order on WhatsApp</span>
         </a>
       </div>
 

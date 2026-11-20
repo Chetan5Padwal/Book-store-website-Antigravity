@@ -1,6 +1,6 @@
 import json
 import logging
-from fastapi import APIRouter, Depends, HTTPException, Request, Header, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Header, status
 from sqlalchemy.orm import Session
 
 from backend.app.core.config import settings
@@ -11,6 +11,7 @@ from backend.app.schemas.models import (
 )
 from backend.app.services.payment_service import razorpay_service
 from backend.app.services.inventory_service import inventory_service
+from backend.app.services.whatsapp_service import whatsapp_service
 
 logger = logging.getLogger(__name__)
 
@@ -85,6 +86,7 @@ def create_razorpay_payment_order(
 @router.post("/verify", response_model=OrderOut)
 def verify_payment(
     payload: RazorpayVerifyPayment,
+    background_tasks: BackgroundTasks,
     db: Session = Depends(get_db)
 ):
     """
@@ -152,12 +154,18 @@ def verify_payment(
 
     db.commit()
     db.refresh(order)
+
+    # Send automated WhatsApp confirmation to customer (non-blocking)
+    _ = order.items  # eager-load items before request finishes
+    background_tasks.add_task(whatsapp_service.send_order_confirmation, order)
+
     return order
 
 
 @router.post("/webhook")
 async def razorpay_webhook(
     request: Request,
+    background_tasks: BackgroundTasks,
     x_razorpay_signature: str = Header(None),
     db: Session = Depends(get_db)
 ):
@@ -212,6 +220,9 @@ async def razorpay_webhook(
 
                     inventory_service.deduct_stock_for_order(db, order)
                     db.commit()
+                    db.refresh(order)
+                    _ = order.items
+                    background_tasks.add_task(whatsapp_service.send_order_confirmation, order)
                     logger.info(f"Order {order.id} marked as paid via Razorpay webhook ({event}).")
 
         elif event == "payment.failed":

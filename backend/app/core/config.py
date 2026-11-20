@@ -40,6 +40,13 @@ class Settings(BaseSettings):
     # Delivery Config
     FREE_DELIVERY_THRESHOLD: float = 499.0
     STANDARD_DELIVERY_CHARGE: float = 40.0
+
+    # Automated Customer WhatsApp Notifications (Meta WhatsApp Cloud API)
+    WHATSAPP_CLOUD_ENABLED: bool = False
+    WHATSAPP_PHONE_NUMBER_ID: str = ""
+    WHATSAPP_ACCESS_TOKEN: str = ""
+    WHATSAPP_TEMPLATE_NAME: str = "order_confirmation"
+    WHATSAPP_TEMPLATE_LANG: str = "en"
     
     class Config:
         env_file = ".env"

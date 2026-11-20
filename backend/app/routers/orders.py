@@ -2,7 +2,7 @@ import datetime
 import random
 import string
 from typing import List, Optional
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from backend.app.core.config import settings
@@ -13,6 +13,7 @@ from backend.app.schemas.models import (
     OrderCreate, OrderOut, CouponApplyRequest, CouponApplyResponse
 )
 from backend.app.services.inventory_service import inventory_service
+from backend.app.services.whatsapp_service import whatsapp_service
 
 router = APIRouter(prefix="/orders", tags=["Orders & Cart"])
 
@@ -73,6 +74,7 @@ def apply_coupon(payload: CouponApplyRequest, db: Session = Depends(get_db)):
 @router.post("", response_model=OrderOut, status_code=status.HTTP_201_CREATED)
 def create_order(
     order_in: OrderCreate,
+    background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
     current_user: Optional[User] = Depends(get_optional_current_user)
 ):
@@ -187,6 +189,11 @@ def create_order(
 
     db.commit()
     db.refresh(db_order)
+
+    if payment_method in ("store_pay", "cod"):
+        _ = db_order.items
+        background_tasks.add_task(whatsapp_service.send_order_confirmation, db_order)
+
     return db_order
 
 @router.get("/my-orders", response_model=List[OrderOut])

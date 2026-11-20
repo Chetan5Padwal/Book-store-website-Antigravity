@@ -3,7 +3,7 @@ import {
   TrendingUp, Package, AlertTriangle, ShoppingCart, 
   Upload, Plus, Edit2, Trash2, CheckCircle2, XCircle, 
   Clock, Truck, Store, Download, FileSpreadsheet, RefreshCw, 
-  Search, ShieldAlert, Tag, Image as ImageIcon, Printer 
+  Search, ShieldAlert, Tag, Image as ImageIcon, Printer, MessageCircle 
 } from 'lucide-react';
 import { adminService, productService } from '../services/api';
 import { useAuth } from '../context/AuthContext';
@@ -263,6 +263,33 @@ export default function AdminDashboardPage() {
     } else {
       setSelectedOrderIds(Array.from(new Set([...selectedOrderIds, ...visibleIds])));
     }
+  };
+
+  const getCustomerWhatsAppUrl = (order) => {
+    const digits = (order.customer_phone || '').replace(/\D/g, '');
+    const waPhone = digits.length === 10 ? `91${digits}` : digits.length === 11 && digits.startsWith('0') ? `91${digits.slice(1)}` : digits;
+    const itemsText = (order.items || [])
+      .map((it, i) => `${i + 1}. ${it.product_title} x${it.quantity} - ₹${Number(it.total_price).toFixed(0)}`)
+      .join('\n');
+    const payLabel =
+      order.payment_status === 'paid'
+        ? `PAID (${order.payment_method === 'razorpay' ? 'Online Razorpay' : order.payment_method})`
+        : `Pending (${order.payment_method === 'cod' ? 'Pay on Delivery' : order.payment_method === 'store_pay' ? 'Pay at Shop' : order.payment_method})`;
+    const fulfilmentLine =
+      order.fulfilment_type === 'pickup'
+        ? 'Store Pickup: Chetan Stationers, Station Road, Talegaon Dabhade'
+        : `Home Delivery: ${order.delivery_address || ''}, ${order.city || 'Talegaon Dabhade'}`;
+    const msg =
+      `Namaste ${order.customer_name},\n` +
+      `Thank you for ordering from *Chetan Stationers, Talegaon*!\n\n` +
+      `*Order ID:* ${order.id}\n` +
+      `*Status:* ${order.order_status.toUpperCase()}\n` +
+      `*Payment:* ${payLabel}\n\n` +
+      `*Order Items:*\n${itemsText}\n\n` +
+      `*Total Amount:* ₹${Number(order.total_amount).toFixed(2)}\n` +
+      `${fulfilmentLine}\n\n` +
+      `Track your order: ${window.location.origin}/orders?track=${order.id}`;
+    return `https://wa.me/${waPhone}?text=${encodeURIComponent(msg)}`;
   };
 
   const handleBulkDeleteOrders = async () => {
@@ -823,6 +850,16 @@ export default function AdminDashboardPage() {
                         <Printer className="w-3.5 h-3.5" />
                         <span>Print GST Invoice</span>
                       </button>
+                      <a
+                        href={getCustomerWhatsAppUrl(order)}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="px-2.5 py-1 bg-[#25D366] hover:bg-[#1ebe5d] text-white rounded-lg font-bold flex items-center gap-1"
+                        title="Send order details & total to customer's WhatsApp"
+                      >
+                        <MessageCircle className="w-3.5 h-3.5" />
+                        <span>WhatsApp Customer</span>
+                      </a>
                       <button
                         onClick={() => handleUpdateOrderStatus(order.id, 'cancelled')}
                         className="px-2.5 py-1 text-rose-600 hover:bg-rose-50 border border-rose-200 rounded-lg font-semibold"

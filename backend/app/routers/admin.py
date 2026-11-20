@@ -279,6 +279,29 @@ def update_order_status(
     db.refresh(order)
     return order
 
+@router.delete("/orders/{order_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_order(
+    order_id: str,
+    admin: User = Depends(get_current_admin),
+    db: Session = Depends(get_db)
+):
+    """
+    Permanently deletes an order (intended for cleaning up test orders).
+    Restores inventory automatically if stock was previously deducted and not already restored.
+    """
+    order = db.query(Order).filter(Order.id == order_id).first()
+    if not order:
+        raise HTTPException(status_code=404, detail="Order not found.")
+
+    if order.order_status in ["confirmed", "processing", "dispatched", "delivered"]:
+        inventory_service.restore_stock_for_order(db, order, reason="admin_order_deleted")
+
+    db.query(Payment).filter(Payment.order_id == order_id).delete(synchronize_session=False)
+    db.query(OrderItem).filter(OrderItem.order_id == order_id).delete(synchronize_session=False)
+    db.delete(order)
+    db.commit()
+    return None
+
 # ---------------- Image & File Uploads ----------------
 @router.post("/upload-image")
 def upload_product_image(

@@ -233,6 +233,19 @@ export default function AdminDashboardPage() {
     }
   };
 
+  const handleDeleteOrder = async (orderId) => {
+    if (!window.confirm(`Permanently delete order ${orderId}? Stock will be restored automatically if needed. This cannot be undone.`)) {
+      return;
+    }
+    try {
+      await adminService.deleteOrder(orderId);
+      setOrders((prev) => prev.filter((o) => o.id !== orderId));
+      loadAllData();
+    } catch (err) {
+      alert(err.response?.data?.detail || 'Failed to delete order.');
+    }
+  };
+
   const handleRestockSubmit = async (e) => {
     e.preventDefault();
     if (!restockModalProduct) return;
@@ -725,6 +738,14 @@ export default function AdminDashboardPage() {
                         className="px-2.5 py-1 text-rose-600 hover:bg-rose-50 border border-rose-200 rounded-lg font-semibold"
                       >
                         Cancel Order
+                      </button>
+                      <button
+                        onClick={() => handleDeleteOrder(order.id)}
+                        className="px-2.5 py-1 bg-rose-600 hover:bg-rose-700 text-white rounded-lg font-bold flex items-center gap-1"
+                        title="Permanently delete order"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>Delete</span>
                       </button>
                     </div>
                   </div>

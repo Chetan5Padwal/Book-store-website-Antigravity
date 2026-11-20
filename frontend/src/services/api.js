@@ -81,6 +81,7 @@ export const adminService = {
   }),
   getOrders: (status) => api.get('/admin/orders', { params: { status_filter: status } }),
   updateOrderStatus: (orderId, data) => api.put(`/admin/orders/${orderId}/status`, data),
+  deleteOrder: (orderId) => api.delete(`/admin/orders/${orderId}`),
   uploadImage: (formData) => api.post('/admin/upload-image', formData, {
     headers: { 'Content-Type': 'multipart/form-data' },
   }),

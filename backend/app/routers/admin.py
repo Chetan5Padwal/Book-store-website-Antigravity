@@ -4,6 +4,7 @@ import uuid
 import datetime
 from typing import List, Optional, Dict, Any
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form, Query, Response, status
+from pydantic import BaseModel
 from sqlalchemy.orm import Session
 from sqlalchemy import func, desc
 
@@ -301,6 +302,34 @@ def delete_order(
     db.delete(order)
     db.commit()
     return None
+
+class BulkOrderDeleteRequest(BaseModel):
+    order_ids: List[str]
+
+@router.post("/orders/bulk-delete")
+def bulk_delete_orders(
+    payload: BulkOrderDeleteRequest,
+    admin: User = Depends(get_current_admin),
+    db: Session = Depends(get_db)
+):
+    """
+    Permanently deletes multiple orders at once and restores inventory where applicable.
+    """
+    if not payload.order_ids:
+        raise HTTPException(status_code=400, detail="No order IDs provided.")
+
+    orders_to_delete = db.query(Order).filter(Order.id.in_(payload.order_ids)).all()
+    deleted_ids = []
+    for order in orders_to_delete:
+        if order.order_status in ["confirmed", "processing", "dispatched", "delivered"]:
+            inventory_service.restore_stock_for_order(db, order, reason="admin_bulk_order_deleted")
+        db.query(Payment).filter(Payment.order_id == order.id).delete(synchronize_session=False)
+        db.query(OrderItem).filter(OrderItem.order_id == order.id).delete(synchronize_session=False)
+        deleted_ids.append(order.id)
+        db.delete(order)
+
+    db.commit()
+    return {"deleted_count": len(deleted_ids), "deleted_ids": deleted_ids}
 
 # ---------------- Image & File Uploads ----------------
 @router.post("/upload-image")

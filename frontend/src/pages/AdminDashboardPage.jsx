@@ -49,6 +49,8 @@ export default function AdminDashboardPage() {
   const [orders, setOrders] = useState([]);
   const [orderStatusFilter, setOrderStatusFilter] = useState('all');
   const [invoiceOrder, setInvoiceOrder] = useState(null);
+  const [selectedOrderIds, setSelectedOrderIds] = useState([]);
+  const [bulkDeletingOrders, setBulkDeletingOrders] = useState(false);
 
   // Inventory Tab State
   const [lowStockItems, setLowStockItems] = useState([]);
@@ -240,9 +242,49 @@ export default function AdminDashboardPage() {
     try {
       await adminService.deleteOrder(orderId);
       setOrders((prev) => prev.filter((o) => o.id !== orderId));
+      setSelectedOrderIds((prev) => prev.filter((id) => id !== orderId));
       loadAllData();
     } catch (err) {
       alert(err.response?.data?.detail || 'Failed to delete order.');
+    }
+  };
+
+  const toggleSelectOrder = (orderId) => {
+    setSelectedOrderIds((prev) =>
+      prev.includes(orderId) ? prev.filter((id) => id !== orderId) : [...prev, orderId]
+    );
+  };
+
+  const handleToggleSelectAllOrders = (visibleOrders) => {
+    const visibleIds = visibleOrders.map((o) => o.id);
+    const allSelected = visibleIds.length > 0 && visibleIds.every((id) => selectedOrderIds.includes(id));
+    if (allSelected) {
+      setSelectedOrderIds((prev) => prev.filter((id) => !visibleIds.includes(id)));
+    } else {
+      setSelectedOrderIds(Array.from(new Set([...selectedOrderIds, ...visibleIds])));
+    }
+  };
+
+  const handleBulkDeleteOrders = async () => {
+    if (selectedOrderIds.length === 0) return;
+    if (
+      !window.confirm(
+        `Permanently delete ${selectedOrderIds.length} selected order(s)? Stock will be restored automatically if needed. This cannot be undone.`
+      )
+    ) {
+      return;
+    }
+    setBulkDeletingOrders(true);
+    try {
+      const res = await adminService.bulkDeleteOrders(selectedOrderIds);
+      const deletedSet = new Set(res.data?.deleted_ids || selectedOrderIds);
+      setOrders((prev) => prev.filter((o) => !deletedSet.has(o.id)));
+      setSelectedOrderIds([]);
+      loadAllData();
+    } catch (err) {
+      alert(err.response?.data?.detail || 'Failed to delete selected orders.');
+    } finally {
+      setBulkDeletingOrders(false);
     }
   };
 
@@ -621,13 +663,49 @@ export default function AdminDashboardPage() {
       )}
 
       {/* ---------------- TAB 4: ORDERS MANAGEMENT ---------------- */}
-      {activeTab === 'orders' && (
+      {activeTab === 'orders' && (() => {
+        const visibleOrders = orders.filter((o) =>
+          orderStatusFilter !== 'all' ? o.order_status === orderStatusFilter : true
+        );
+        const allVisibleSelected =
+          visibleOrders.length > 0 && visibleOrders.every((o) => selectedOrderIds.includes(o.id));
+        return (
         <div className="space-y-6">
           <div className="bg-white p-6 rounded-3xl border border-slate-200/80 shadow-sm space-y-6">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <h2 className="font-serif font-bold text-lg text-slate-900">
-                Customer Orders ({orders.length})
-              </h2>
+              <div className="flex flex-wrap items-center gap-3">
+                <h2 className="font-serif font-bold text-lg text-slate-900">
+                  Customer Orders ({orders.length})
+                </h2>
+
+                {visibleOrders.length > 0 && (
+                  <label className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200/70 cursor-pointer text-xs font-semibold text-slate-700">
+                    <input
+                      type="checkbox"
+                      checked={allVisibleSelected}
+                      onChange={() => handleToggleSelectAllOrders(visibleOrders)}
+                      className="rounded border-slate-300 text-rose-600 focus:ring-rose-500"
+                    />
+                    <span>Select All ({visibleOrders.length})</span>
+                  </label>
+                )}
+
+                {selectedOrderIds.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleBulkDeleteOrders}
+                    disabled={bulkDeletingOrders}
+                    className="px-3.5 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-sm disabled:opacity-60"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>
+                      {bulkDeletingOrders
+                        ? 'Deleting...'
+                        : `Delete Selected (${selectedOrderIds.length})`}
+                    </span>
+                  </button>
+                )}
+              </div>
 
               <div className="flex items-center gap-2 text-xs">
                 <span className="text-slate-500 font-medium">Filter Status:</span>
@@ -647,14 +725,26 @@ export default function AdminDashboardPage() {
             </div>
 
             <div className="space-y-4">
-              {orders
-                .filter((o) => (orderStatusFilter !== 'all' ? o.order_status === orderStatusFilter : true))
-                .map((order) => (
-                  <div key={order.id} className="p-5 rounded-2xl border border-slate-200 bg-slate-50/50 space-y-3 text-xs">
+              {visibleOrders.map((order) => {
+                  const isSelected = selectedOrderIds.includes(order.id);
+                  return (
+                  <div
+                    key={order.id}
+                    className={`p-5 rounded-2xl border space-y-3 text-xs transition-colors ${
+                      isSelected ? 'border-rose-300 bg-rose-50/40' : 'border-slate-200 bg-slate-50/50'
+                    }`}
+                  >
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-200/60 pb-2.5">
-                      <div>
+                      <div className="flex items-center gap-2.5">
+                        <input
+                          type="checkbox"
+                          checked={isSelected}
+                          onChange={() => toggleSelectOrder(order.id)}
+                          aria-label={`Select order ${order.id}`}
+                          className="w-4 h-4 rounded border-slate-300 text-rose-600 focus:ring-rose-500 cursor-pointer"
+                        />
                         <span className="font-mono font-bold text-stationer-navy text-sm">{order.id}</span>
-                        <span className="text-slate-500 ml-2">
+                        <span className="text-slate-500">
                           • {new Date(order.created_at).toLocaleString('en-IN')}
                         </span>
                       </div>
@@ -749,11 +839,13 @@ export default function AdminDashboardPage() {
                       </button>
                     </div>
                   </div>
-                ))}
+                  );
+                })}
             </div>
           </div>
         </div>
-      )}
+        );
+      })()}
 
       {/* ---------------- TAB 5: BULK CSV / EXCEL IMPORT ---------------- */}
       {activeTab === 'import' && (

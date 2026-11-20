@@ -47,6 +47,7 @@ class Settings(BaseSettings):
     WHATSAPP_ACCESS_TOKEN: str = ""
     WHATSAPP_TEMPLATE_NAME: str = "order_confirmation"
     WHATSAPP_TEMPLATE_LANG: str = "en"
+    WHATSAPP_WEBHOOK_VERIFY_TOKEN: str = "chetan_wa_verify_2026"
     
     class Config:
         env_file = ".env"

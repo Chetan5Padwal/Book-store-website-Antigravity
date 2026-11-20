@@ -1,5 +1,5 @@
-from typing import Dict, Any
-from fastapi import APIRouter, Depends, HTTPException, status
+from typing import Dict, Any, Optional
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from sqlalchemy.orm import Session
 
 from backend.app.core.config import settings
@@ -42,3 +42,21 @@ def submit_contact_inquiry(inquiry_in: ContactInquiryCreate, db: Session = Depen
     db.commit()
     db.refresh(inquiry)
     return inquiry
+
+
+@router.get("/whatsapp-webhook")
+def verify_whatsapp_webhook(
+    hub_mode: Optional[str] = Query(None, alias="hub.mode"),
+    hub_verify_token: Optional[str] = Query(None, alias="hub.verify_token"),
+    hub_challenge: Optional[str] = Query(None, alias="hub.challenge"),
+):
+    """Meta WhatsApp Cloud API Webhook verification handshake."""
+    if hub_mode == "subscribe" and hub_verify_token == settings.WHATSAPP_WEBHOOK_VERIFY_TOKEN:
+        return Response(content=hub_challenge or "", media_type="text/plain")
+    raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Invalid webhook verify token.")
+
+
+@router.post("/whatsapp-webhook")
+async def receive_whatsapp_webhook(request: Request):
+    """Receives Meta WhatsApp delivery status updates cleanly (returns 200 OK)."""
+    return {"status": "received"}

@@ -30,7 +30,7 @@ export default function Navbar() {
         <div className="max-w-7xl mx-auto flex flex-col sm:flex-row justify-between items-center gap-1">
           <div className="flex items-center gap-2">
             <MapPin className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-            <span>Station Road, Talegaon Dabhade, Pune (Open 7 Days: 9 AM - 9:30 PM)</span>
+            <span>F-1, Shrirang Vihar, Talegaon Dabhade, Pune (Open 7 Days: 9 AM - 9:30 PM)</span>
           </div>
           <div className="flex items-center gap-4 text-slate-300">
             <span className="hidden md:inline">🚚 Free Delivery above ₹499 in Talegaon & PCMC</span>

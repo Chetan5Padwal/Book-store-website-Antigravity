@@ -226,7 +226,7 @@ export default function OrderTrackingPage() {
               </p>
               <p className="text-slate-600">
                 {searchedOrder.fulfilment_type === 'pickup'
-                  ? 'Chetan Stationers, Station Road, Talegaon Dabhade, Pune 410506 (Ph: +91 78409 73494)'
+                  ? 'Chetan Stationers, F-1, Shrirang Vihar, Talegaon Dabhade, Pune 410506 (Ph: +91 78409 73494)'
                   : `${searchedOrder.delivery_address}, ${searchedOrder.city} - ${searchedOrder.pin_code}`}
               </p>
             </div>

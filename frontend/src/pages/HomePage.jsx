@@ -157,7 +157,7 @@ export default function HomePage() {
                 <div className="flex items-start gap-3">
                   <MapPin className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
                   <p className="text-xs text-slate-300 leading-relaxed">
-                    Station Road, Opposite Market, Talegaon Dabhade (5 mins walk from Talegaon Railway Station).
+                    F-1, Shrirang Vihar, Talegaon Dabhade, Pune, Maharashtra 410506.
                   </p>
                 </div>
                 <div className="flex items-start gap-3">

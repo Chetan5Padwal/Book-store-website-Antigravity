@@ -27,7 +27,7 @@ export default function AboutPage() {
             From a Neighborhood Shop to a Modern E-Commerce Destination
           </h2>
           <p>
-            Located conveniently on Station Road near Talegaon Railway Station, <strong>Chetan Stationers</strong> was established with a singular mission: ensuring every student, teacher, and reader in Talegaon, Maval, and nearby towns has prompt access to genuine educational books at affordable prices.
+            Located conveniently at F-1, Shrirang Vihar, Talegaon Dabhade, <strong>Chetan Stationers</strong> was established with a singular mission: ensuring every student, teacher, and reader in Talegaon, Maval, and nearby towns has prompt access to genuine educational books at affordable prices.
           </p>
           <p>
             Over the last decade, we have built strong relationships with premier publishers including Maharashtra State Bureau of Textbook Production (Balbharati), NCERT, Navneet, Target Publications, Classmate, Kokuyo Camlin, and Doms.

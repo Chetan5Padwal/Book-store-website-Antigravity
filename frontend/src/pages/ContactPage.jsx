@@ -8,7 +8,7 @@ import { contactService } from '../services/api';
 export default function ContactPage() {
   const [storeInfo, setStoreInfo] = useState({
     store_name: "Chetan Stationers",
-    location: "Station Road, Talegaon Dabhade, Pune, Maharashtra 410506",
+    location: "F-1, Shrirang Vihar, Talegaon Dabhade, Pune, Maharashtra 410506",
     phone: "+91 78409 73494",
     email: "chetanstationers.talegaon@gmail.com",
     whatsapp: "917840973494",

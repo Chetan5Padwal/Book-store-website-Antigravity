@@ -93,7 +93,7 @@ export default function PolicyPages() {
 
             <h3 className="font-bold text-slate-800 text-base">2. Fulfilment and Store Pickups</h3>
             <p>
-              Customers selecting "Store Pickup" can collect their orders from our Station Road, Talegaon shop by presenting the unique Order ID. Home deliveries are fulfilled across Talegaon and nearby Maval areas within 24-48 hours.
+              Customers selecting "Store Pickup" can collect their orders from our F-1, Shrirang Vihar, Talegaon shop by presenting the unique Order ID. Home deliveries are fulfilled across Talegaon and nearby Maval areas within 24-48 hours.
             </p>
           </div>
         )}

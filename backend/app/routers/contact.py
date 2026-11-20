@@ -26,7 +26,7 @@ def get_store_info() -> Dict[str, Any]:
         "whatsapp_link": f"https://wa.me/{settings.STORE_WHATSAPP}?text=Hello%20Chetan%20Stationers,%20I%20have%20an%20inquiry%20regarding%20books/stationery.",
         "google_maps_embed": "https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d3778.694247852969!2d73.67389147519702!3d18.72264628240899!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x3bc2b1da79f3dbb7%3A0x6b4f7a2db12b489!2sTalegaon%20Dabhade%2C%20Maharashtra!5e0!3m2!1sen!2sin!4v1700000000000!5m2!1sen!2sin",
         "business_hours": "Monday - Sunday: 9:00 AM - 9:30 PM (Open 7 Days)",
-        "landmarks": "Near Talegaon Railway Station, Main Market, Talegaon Dabhade"
+        "landmarks": "F-1, Shrirang Vihar, Talegaon Dabhade, Pune 410506"
     }
 
 @router.post("", response_model=ContactInquiryOut, status_code=status.HTTP_201_CREATED)

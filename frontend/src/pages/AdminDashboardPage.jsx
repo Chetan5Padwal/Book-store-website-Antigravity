@@ -277,7 +277,7 @@ export default function AdminDashboardPage() {
         : `Pending (${order.payment_method === 'cod' ? 'Pay on Delivery' : order.payment_method === 'store_pay' ? 'Pay at Shop' : order.payment_method})`;
     const fulfilmentLine =
       order.fulfilment_type === 'pickup'
-        ? 'Store Pickup: Chetan Stationers, Station Road, Talegaon Dabhade'
+        ? 'Store Pickup: Chetan Stationers, F-1, Shrirang Vihar, Talegaon Dabhade'
         : `Home Delivery: ${order.delivery_address || ''}, ${order.city || 'Talegaon Dabhade'}`;
     const msg =
       `Namaste ${order.customer_name},\n` +

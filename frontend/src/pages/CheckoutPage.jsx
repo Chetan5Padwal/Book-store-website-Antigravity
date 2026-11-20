@@ -168,7 +168,7 @@ export default function CheckoutPage() {
           Checkout & Digital Payment
         </h1>
         <p className="text-xs sm:text-sm text-slate-500">
-          Chetan Stationers, Station Road, Talegaon Dabhade
+          Chetan Stationers, F-1, Shrirang Vihar, Talegaon Dabhade
         </p>
       </div>
 

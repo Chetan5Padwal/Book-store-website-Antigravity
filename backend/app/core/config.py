@@ -27,7 +27,7 @@ class Settings(BaseSettings):
     
     # Business Details
     STORE_NAME: str = "Chetan Stationers"
-    STORE_LOCATION: str = "Station Road, Talegaon Dabhade, Pune, Maharashtra 410506"
+    STORE_LOCATION: str = "F-1, Shrirang Vihar, Talegaon Dabhade, Pune, Maharashtra 410506"
     STORE_PHONE: str = "+91 78409 73494"
     STORE_EMAIL: str = "chetanstationers.talegaon@gmail.com"
     STORE_WHATSAPP: str = "917840973494"

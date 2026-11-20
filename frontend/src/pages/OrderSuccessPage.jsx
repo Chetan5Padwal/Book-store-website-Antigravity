@@ -97,7 +97,7 @@ export default function OrderSuccessPage() {
 
               {order.fulfilment_type === 'pickup' ? (
                 <p className="text-slate-600 leading-relaxed">
-                  Collect from: <strong>Chetan Stationers</strong>, Station Road, Talegaon Dabhade. Please mention Order ID <strong>{order.id}</strong> at the counter.
+                  Collect from: <strong>Chetan Stationers</strong>, F-1, Shrirang Vihar, Talegaon Dabhade. Please mention Order ID <strong>{order.id}</strong> at the counter.
                 </p>
               ) : (
                 <p className="text-slate-600 leading-relaxed">

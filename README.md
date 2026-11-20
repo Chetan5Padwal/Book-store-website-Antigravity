@@ -1,6 +1,6 @@
 # Chetan Stationers, Talegaon – Full-Stack E-Commerce Platform
 
-A complete, modern, responsive e-commerce web application developed for **Chetan Stationers**, located at Station Road, Talegaon Dabhade, Pune, Maharashtra.
+A complete, modern, responsive e-commerce web application developed for **Chetan Stationers**, located at F-1, Shrirang Vihar, Talegaon Dabhade, Pune, Maharashtra.
 
 The platform enables customers to discover and search the physical shop's genuine inventory of school and college textbooks (Maharashtra State Board Balbharati, NCERT, CBSE, Navneet digests), stationery items, and office supplies; purchase online with Razorpay digital payments (UPI, Cards, Netbanking); and choose between doorstep home delivery or instant in-store pickup.
 
@@ -163,7 +163,7 @@ npm.cmd run dev
 ## 🏢 Physical Shop Details
 
 - **Business Name**: Chetan Stationers
-- **Location**: Station Road, Near Railway Station, Talegaon Dabhade, Pune, Maharashtra 410506
+- **Location**: F-1, Shrirang Vihar, Talegaon Dabhade, Pune, Maharashtra 410506
 - **Phone**: +91 78409 73494
 - **WhatsApp Support**: Direct click-to-chat integration enabled
 - **Working Hours**: Monday – Sunday: 9:00 AM – 9:30 PM (Open All 7 Days)

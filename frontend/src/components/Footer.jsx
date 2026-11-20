@@ -118,7 +118,7 @@ export default function Footer() {
             <div className="flex items-start gap-2.5 text-sm">
               <MapPin className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
               <p className="text-slate-300">
-                Station Road, Near Railway Station, Talegaon Dabhade, Taluka Maval, Pune, Maharashtra 410506
+                F-1, Shrirang Vihar, Talegaon Dabhade, Taluka Maval, Pune, Maharashtra 410506
               </p>
             </div>
             <div className="flex items-center gap-2.5 text-sm">

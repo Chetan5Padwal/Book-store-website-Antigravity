@@ -1,7 +1,8 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { ShoppingCart, Check, BookOpen, AlertCircle } from 'lucide-react';
+import { ShoppingCart, Check, AlertCircle } from 'lucide-react';
 import { useCart } from '../context/CartContext';
+import ProductVisual from './ProductVisual';
 
 export default function ProductCard({ product }) {
   const { addToCart, cartItems } = useCart();
@@ -38,27 +39,14 @@ export default function ProductCard({ product }) {
         )}
       </div>
 
-      {/* Product Image container */}
+      {/* Product Image / Auto Book Cover & Stationery Visual */}
       <Link 
         to={`/products/${product.slug || product.id}`}
         className="block relative pt-[75%] bg-slate-100 overflow-hidden"
       >
-        {product.image_url ? (
-          <img
-            src={product.image_url}
-            alt={product.title}
-            className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-            loading="lazy"
-            onError={(e) => {
-              e.target.onerror = null;
-              e.target.src = 'https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?w=600&auto=format&fit=crop&q=80';
-            }}
-          />
-        ) : (
-          <div className="absolute inset-0 flex items-center justify-center bg-gradient-to-br from-slate-100 to-amber-50 text-slate-400">
-            <BookOpen className="w-12 h-12 stroke-[1.5]" />
-          </div>
-        )}
+        <div className="absolute inset-0">
+          <ProductVisual product={product} size="card" />
+        </div>
       </Link>
 
       {/* Card Details */}

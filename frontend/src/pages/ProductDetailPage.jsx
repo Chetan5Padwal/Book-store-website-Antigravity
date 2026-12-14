@@ -7,6 +7,7 @@ import {
 import { productService, reviewService } from '../services/api';
 import { useCart } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
+import ProductVisual from '../components/ProductVisual';
 
 export default function ProductDetailPage() {
   const { identifier } = useParams();
@@ -115,18 +116,10 @@ export default function ProductDetailPage() {
       {/* Main Product Layout */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 bg-white p-6 sm:p-10 rounded-3xl border border-slate-200/80 shadow-sm">
         
-        {/* Left: Product Image */}
+        {/* Left: Product Image / Auto Visual */}
         <div className="lg:col-span-5">
           <div className="relative aspect-square rounded-2xl overflow-hidden bg-slate-100 border border-slate-200 shadow-inner">
-            <img
-              src={product.image_url || 'https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?w=600&auto=format&fit=crop&q=80'}
-              alt={product.title}
-              className="w-full h-full object-cover"
-              onError={(e) => {
-                e.target.onerror = null;
-                e.target.src = 'https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?w=600&auto=format&fit=crop&q=80';
-              }}
-            />
+            <ProductVisual product={product} size="detail" />
             {hasDiscount && (
               <span className="absolute top-4 left-4 bg-rose-600 text-white font-bold text-xs px-3 py-1.5 rounded-full shadow-md">
                 SAVE ₹{savings.toFixed(0)}

@@ -1,14 +1,23 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { 
   TrendingUp, Package, AlertTriangle, ShoppingCart, 
   Upload, Plus, Edit2, Trash2, CheckCircle2, XCircle, 
   Clock, Truck, Store, Download, FileSpreadsheet, RefreshCw, 
-  Search, ShieldAlert, Tag, Image as ImageIcon, Printer, MessageCircle 
+  Search, ShieldAlert, Tag, Image as ImageIcon, Printer, MessageCircle,
+  QrCode, Volume2, VolumeX, Users, UserPlus, Bell, Phone, Mail, X
 } from 'lucide-react';
 import { adminService, productService } from '../services/api';
 import { useAuth } from '../context/AuthContext';
-import { Navigate } from 'react-router-dom';
+import { Navigate, Link } from 'react-router-dom';
 import GstInvoiceModal from '../components/GstInvoiceModal';
+import UpiQrModal from '../components/UpiQrModal';
+import {
+  isSoundEnabled,
+  setSoundEnabled,
+  playPaymentReceivedSound,
+  playOrderDeliveredSound,
+  playNewOrderSound,
+} from '../utils/soundEffects';
 
 export default function AdminDashboardPage() {
   const { user, isAdmin } = useAuth();
@@ -49,8 +58,24 @@ export default function AdminDashboardPage() {
   const [orders, setOrders] = useState([]);
   const [orderStatusFilter, setOrderStatusFilter] = useState('all');
   const [invoiceOrder, setInvoiceOrder] = useState(null);
+  const [qrOrder, setQrOrder] = useState(null);
   const [selectedOrderIds, setSelectedOrderIds] = useState([]);
   const [bulkDeletingOrders, setBulkDeletingOrders] = useState(false);
+
+  // Delivery Team State
+  const [deliveryBoys, setDeliveryBoys] = useState([]);
+  const [newDeliveryBoy, setNewDeliveryBoy] = useState({
+    full_name: '',
+    email: '',
+    phone_number: '',
+    password: '',
+  });
+  const [creatingDeliveryBoy, setCreatingDeliveryBoy] = useState(false);
+
+  // Sound & Live Alert State
+  const [soundOn, setSoundOn] = useState(() => isSoundEnabled());
+  const [liveAlert, setLiveAlert] = useState(null);
+  const orderSnapRef = useRef(null);
 
   // Inventory Tab State
   const [lowStockItems, setLowStockItems] = useState([]);
@@ -80,24 +105,93 @@ export default function AdminDashboardPage() {
     loadAllData();
   }, [isAdmin]);
 
+  // Live background polling every 20s for new orders & incoming payments (with sound alert)
+  useEffect(() => {
+    if (!isAdmin) return;
+    const pollOrders = async () => {
+      try {
+        const res = await adminService.getOrders();
+        const latest = res.data || [];
+        const prevSnap = orderSnapRef.current;
+
+        if (prevSnap) {
+          const newOrder = latest.find((o) => !(o.id in prevSnap));
+          const newlyPaid = latest.find(
+            (o) => o.id in prevSnap && prevSnap[o.id] !== 'paid' && o.payment_status === 'paid'
+          );
+
+          if (newlyPaid) {
+            playPaymentReceivedSound();
+            setLiveAlert({
+              type: 'payment',
+              title: 'Payment Received!',
+              message: `Order ${newlyPaid.id} (${newlyPaid.customer_name}) — ₹${Number(newlyPaid.total_amount).toFixed(2)} paid!`,
+            });
+          } else if (newOrder) {
+            playNewOrderSound();
+            setLiveAlert({
+              type: 'order',
+              title: 'New Order Received!',
+              message: `Order ${newOrder.id} from ${newOrder.customer_name} — ₹${Number(newOrder.total_amount).toFixed(2)} (${newOrder.fulfilment_type})`,
+            });
+          }
+        }
+
+        const nextSnap = {};
+        latest.forEach((o) => {
+          nextSnap[o.id] = o.payment_status;
+        });
+        orderSnapRef.current = nextSnap;
+        setOrders(latest);
+      } catch (err) {
+        // Silent background poll retry
+      }
+    };
+
+    const timer = setInterval(pollOrders, 20000);
+    return () => clearInterval(timer);
+  }, [isAdmin]);
+
+  const showToast = (type, title, message) => {
+    setLiveAlert({ type, title, message });
+  };
+
+  const handleToggleSound = () => {
+    const next = !soundOn;
+    setSoundOn(next);
+    setSoundEnabled(next);
+    if (next) {
+      playPaymentReceivedSound(true);
+    }
+  };
+
   const loadAllData = async () => {
     setLoading(true);
     try {
-      const [anaRes, catRes, prodRes, ordRes, lowRes, coupRes] = await Promise.all([
+      const [anaRes, catRes, prodRes, ordRes, lowRes, coupRes, boyRes] = await Promise.all([
         adminService.getAnalytics(),
         productService.getCategories(),
         adminService.getProducts(),
         adminService.getOrders(),
         adminService.getLowStock(),
         adminService.getCoupons(),
+        adminService.getDeliveryBoys().catch(() => ({ data: [] })),
       ]);
+
+      const fetchedOrders = ordRes.data || [];
+      const snap = {};
+      fetchedOrders.forEach((o) => {
+        snap[o.id] = o.payment_status;
+      });
+      orderSnapRef.current = snap;
 
       setAnalytics(anaRes.data);
       setCategories(catRes.data || []);
       setAdminProducts(prodRes.data || []);
-      setOrders(ordRes.data || []);
+      setOrders(fetchedOrders);
       setLowStockItems(lowRes.data || []);
       setCoupons(coupRes.data || []);
+      setDeliveryBoys(boyRes.data || []);
     } catch (err) {
       console.error('Error fetching admin data:', err);
     } finally {
@@ -218,8 +312,13 @@ export default function AdminDashboardPage() {
   const handleUpdateOrderStatus = async (orderId, newStatus) => {
     try {
       const res = await adminService.updateOrderStatus(orderId, { order_status: newStatus });
-      setOrders(orders.map((o) => (o.id === orderId ? res.data : o)));
-      alert(`Order ${orderId} updated to ${newStatus}.`);
+      setOrders((prev) => prev.map((o) => (o.id === orderId ? res.data : o)));
+      if (newStatus === 'delivered') {
+        playOrderDeliveredSound();
+        showToast('delivered', 'Order Delivered!', `Order ${orderId} has been marked as DELIVERED.`);
+      } else {
+        showToast('order', 'Order Status Updated', `Order ${orderId} updated to ${newStatus.toUpperCase()}.`);
+      }
     } catch (err) {
       alert(err.response?.data?.detail || 'Failed to update order status.');
     }
@@ -228,10 +327,59 @@ export default function AdminDashboardPage() {
   const handleMarkOrderPaid = async (orderId) => {
     try {
       const res = await adminService.updateOrderStatus(orderId, { payment_status: 'paid' });
-      setOrders(orders.map((o) => (o.id === orderId ? res.data : o)));
-      alert(`Order ${orderId} marked as PAID.`);
+      setOrders((prev) => prev.map((o) => (o.id === orderId ? res.data : o)));
+      if (orderSnapRef.current) {
+        orderSnapRef.current[orderId] = 'paid';
+      }
+      playPaymentReceivedSound();
+      showToast('payment', 'Payment Received!', `Order ${orderId} marked as PAID.`);
     } catch (err) {
       alert(err.response?.data?.detail || 'Failed to mark order as paid.');
+    }
+  };
+
+  const handleAssignDeliveryBoy = async (orderId, boyIdStr) => {
+    const boyId = boyIdStr ? parseInt(boyIdStr, 10) : 0;
+    try {
+      const res = await adminService.updateOrderStatus(orderId, { delivery_boy_id: boyId });
+      setOrders((prev) => prev.map((o) => (o.id === orderId ? res.data : o)));
+      showToast(
+        'order',
+        boyId ? 'Delivery Partner Assigned' : 'Delivery Partner Unassigned',
+        boyId
+          ? `Order ${orderId} assigned to ${res.data.delivery_boy_name || 'Delivery Partner'}.`
+          : `Delivery partner removed from order ${orderId}.`
+      );
+    } catch (err) {
+      alert(err.response?.data?.detail || 'Failed to assign delivery partner.');
+    }
+  };
+
+  const handleCreateDeliveryBoy = async (e) => {
+    e.preventDefault();
+    setCreatingDeliveryBoy(true);
+    try {
+      const res = await adminService.createDeliveryBoy(newDeliveryBoy);
+      setDeliveryBoys((prev) => [res.data, ...prev]);
+      setNewDeliveryBoy({ full_name: '', email: '', phone_number: '', password: '' });
+      showToast('delivered', 'Delivery Partner Created!', `${res.data.full_name} can now log in at /login and open /delivery.`);
+    } catch (err) {
+      alert(err.response?.data?.detail || 'Failed to create delivery partner account.');
+    } finally {
+      setCreatingDeliveryBoy(false);
+    }
+  };
+
+  const handleRemoveDeliveryBoy = async (boyId, name) => {
+    if (!window.confirm(`Remove delivery partner "${name}"? They will no longer be able to access /delivery.`)) {
+      return;
+    }
+    try {
+      await adminService.removeDeliveryBoy(boyId);
+      setDeliveryBoys((prev) => prev.filter((b) => b.id !== boyId));
+      showToast('order', 'Delivery Partner Removed', `${name} has been removed from the delivery team.`);
+    } catch (err) {
+      alert(err.response?.data?.detail || 'Failed to remove delivery partner.');
     }
   };
 
@@ -391,7 +539,35 @@ export default function AdminDashboardPage() {
           </p>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+          <button
+            onClick={handleToggleSound}
+            className={`px-3 py-2.5 rounded-xl transition-colors flex items-center gap-1.5 text-xs font-bold border ${
+              soundOn
+                ? 'bg-emerald-500/20 border-emerald-400/40 text-emerald-200 hover:bg-emerald-500/30'
+                : 'bg-slate-800 border-slate-700 text-slate-400 hover:bg-slate-700'
+            }`}
+            title="Toggle Payment & Order Sound Alerts"
+          >
+            {soundOn ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
+            <span>{soundOn ? 'Sound ON' : 'Muted'}</span>
+          </button>
+          <button
+            onClick={() => playPaymentReceivedSound(true)}
+            className="px-2.5 py-2.5 bg-slate-800 hover:bg-slate-700 text-amber-300 rounded-xl transition-colors flex items-center gap-1 text-xs font-semibold"
+            title="Test Payment Chime"
+          >
+            <Bell className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">Test Chime</span>
+          </button>
+          <Link
+            to="/delivery"
+            className="px-3 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl transition-colors flex items-center gap-1.5 text-xs font-bold shadow-sm"
+            title="Open Delivery Boy Portal"
+          >
+            <Truck className="w-3.5 h-3.5" />
+            <span>Delivery Portal</span>
+          </Link>
           <button
             onClick={loadAllData}
             className="p-2.5 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-xl transition-colors flex items-center gap-1.5 text-xs font-semibold"
@@ -414,15 +590,42 @@ export default function AdminDashboardPage() {
         </div>
       </div>
 
+      {/* Live Sound & Action Notification Toast Banner */}
+      {liveAlert && (
+        <div
+          className={`flex items-center justify-between gap-3 px-4 py-3 rounded-2xl border shadow-sm text-xs sm:text-sm ${
+            liveAlert.type === 'payment' || liveAlert.type === 'delivered'
+              ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+              : 'bg-amber-50 border-amber-200 text-amber-900'
+          }`}
+        >
+          <div className="flex items-center gap-2.5">
+            <Bell className="w-4 h-4 shrink-0" />
+            <div>
+              <strong className="font-bold mr-1.5">{liveAlert.title}</strong>
+              <span>{liveAlert.message}</span>
+            </div>
+          </div>
+          <button
+            onClick={() => setLiveAlert(null)}
+            className="p-1 rounded-lg hover:bg-black/5 shrink-0"
+            aria-label="Dismiss notification"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
       {/* Navigation Tabs */}
       <div className="flex overflow-x-auto gap-2 p-1.5 bg-slate-100 rounded-2xl text-xs font-bold text-slate-600">
         {[
           { id: 'overview', label: 'Overview & Analytics', icon: TrendingUp },
-          { id: 'products', label: `Products (${adminProducts.length})`, icon: Package },
-          { id: 'inventory', label: `Inventory & Stock Alerts (${lowStockItems.length})`, icon: AlertTriangle },
           { id: 'orders', label: `Orders (${orders.length})`, icon: ShoppingCart },
-          { id: 'import', label: 'Bulk CSV / Excel Import', icon: Upload },
-          { id: 'coupons', label: 'Coupons & Discounts', icon: Tag },
+          { id: 'delivery', label: `Delivery Team (${deliveryBoys.length})`, icon: Users },
+          { id: 'products', label: `Products (${adminProducts.length})`, icon: Package },
+          { id: 'inventory', label: `Stock Alerts (${lowStockItems.length})`, icon: AlertTriangle },
+          { id: 'import', label: 'Bulk CSV / Excel', icon: Upload },
+          { id: 'coupons', label: 'Coupons', icon: Tag },
         ].map((tab) => {
           const Icon = tab.icon;
           const isActive = activeTab === tab.id;
@@ -814,9 +1017,48 @@ export default function AdminDashboardPage() {
                       </div>
                     </div>
 
+                    {/* Delivery Partner Assignment Row (for Home Delivery Orders) */}
+                    {order.fulfilment_type === 'delivery' && (
+                      <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl bg-white border border-slate-200/80">
+                        <div className="flex items-center gap-2 text-xs">
+                          <Truck className="w-4 h-4 text-emerald-600 shrink-0" />
+                          <span className="font-semibold text-slate-700">Delivery Boy:</span>
+                          {order.delivery_boy_name ? (
+                            <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 font-bold border border-emerald-200">
+                              {order.delivery_boy_name}
+                            </span>
+                          ) : (
+                            <span className="text-slate-400 italic">Not assigned yet</span>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <select
+                            value={order.delivery_boy_id || ''}
+                            onChange={(e) => handleAssignDeliveryBoy(order.id, e.target.value)}
+                            className="px-2.5 py-1 rounded-lg border border-slate-300 bg-slate-50 text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                          >
+                            <option value="">-- Unassigned --</option>
+                            {deliveryBoys.map((boy) => (
+                              <option key={boy.id} value={boy.id}>
+                                {boy.full_name} ({boy.phone_number || boy.email})
+                              </option>
+                            ))}
+                          </select>
+                          {deliveryBoys.length === 0 && (
+                            <button
+                              onClick={() => setActiveTab('delivery')}
+                              className="text-[11px] font-bold text-amber-700 hover:underline"
+                            >
+                              + Add Delivery Boy
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    )}
+
                     {/* Order Status Action Controls */}
                     <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-200/60">
-                      <span className="font-semibold text-slate-600">Update Status:</span>
+                      <span className="font-semibold text-slate-600">Actions:</span>
                       <button
                         onClick={() => handleUpdateOrderStatus(order.id, 'confirmed')}
                         className="px-2.5 py-1 bg-white hover:bg-slate-100 border border-slate-300 rounded-lg text-slate-700 font-semibold"
@@ -836,12 +1078,22 @@ export default function AdminDashboardPage() {
                         Delivered
                       </button>
                       {order.payment_status !== 'paid' && (
-                        <button
-                          onClick={() => handleMarkOrderPaid(order.id)}
-                          className="px-2.5 py-1 bg-amber-500 hover:bg-amber-600 text-white rounded-lg font-bold"
-                        >
-                          Mark Paid
-                        </button>
+                        <>
+                          <button
+                            onClick={() => setQrOrder(order)}
+                            className="px-2.5 py-1 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg font-bold flex items-center gap-1"
+                            title="Generate exact-amount UPI QR Code for customer to scan & pay"
+                          >
+                            <QrCode className="w-3.5 h-3.5" />
+                            <span>UPI QR</span>
+                          </button>
+                          <button
+                            onClick={() => handleMarkOrderPaid(order.id)}
+                            className="px-2.5 py-1 bg-amber-500 hover:bg-amber-600 text-white rounded-lg font-bold"
+                          >
+                            Mark Paid
+                          </button>
+                        </>
                       )}
                       <button
                         onClick={() => setInvoiceOrder(order)}
@@ -1037,6 +1289,160 @@ export default function AdminDashboardPage() {
                 </div>
               ))}
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* ---------------- TAB 7: DELIVERY TEAM (DELIVERY BOY HANDLES) ---------------- */}
+      {activeTab === 'delivery' && (
+        <div className="space-y-6">
+          <div className="bg-white p-6 sm:p-8 rounded-3xl border border-slate-200/80 shadow-sm space-y-6">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-100 pb-4">
+              <div>
+                <h2 className="font-serif font-bold text-lg text-slate-900 flex items-center gap-2">
+                  <Truck className="w-5 h-5 text-emerald-600" />
+                  <span>Delivery Boy Accounts & Doorstep QR Team</span>
+                </h2>
+                <p className="text-xs text-slate-500 mt-1">
+                  Create separate logins for your delivery boys. When they log in at{' '}
+                  <span className="font-mono font-semibold text-slate-700">{window.location.origin}/login</span>,
+                  they go straight to the mobile-friendly Delivery Portal where they can call customers, open Google Maps, show exact-amount UPI QR codes, and mark orders delivered.
+                </p>
+              </div>
+              <Link
+                to="/delivery"
+                className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5 shrink-0"
+              >
+                <Truck className="w-4 h-4" />
+                <span>Preview Delivery Portal</span>
+              </Link>
+            </div>
+
+            {/* Add Delivery Boy Form */}
+            <form
+              onSubmit={handleCreateDeliveryBoy}
+              className="p-5 bg-slate-50 rounded-2xl border border-slate-200 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 text-xs items-end"
+            >
+              <div>
+                <label className="font-bold text-slate-700 block mb-1">Full Name *</label>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. Rahul Patil"
+                  value={newDeliveryBoy.full_name}
+                  onChange={(e) => setNewDeliveryBoy({ ...newDeliveryBoy, full_name: e.target.value })}
+                  className="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl"
+                />
+              </div>
+
+              <div>
+                <label className="font-bold text-slate-700 block mb-1">Login Email *</label>
+                <input
+                  type="email"
+                  required
+                  placeholder="rahul@chetanstationers.in"
+                  value={newDeliveryBoy.email}
+                  onChange={(e) => setNewDeliveryBoy({ ...newDeliveryBoy, email: e.target.value })}
+                  className="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl"
+                />
+              </div>
+
+              <div>
+                <label className="font-bold text-slate-700 block mb-1">Phone Number *</label>
+                <input
+                  type="tel"
+                  required
+                  placeholder="9876543210"
+                  value={newDeliveryBoy.phone_number}
+                  onChange={(e) => setNewDeliveryBoy({ ...newDeliveryBoy, phone_number: e.target.value })}
+                  className="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl"
+                />
+              </div>
+
+              <div>
+                <label className="font-bold text-slate-700 block mb-1">Password *</label>
+                <input
+                  type="text"
+                  required
+                  minLength={6}
+                  placeholder="Min 6 characters"
+                  value={newDeliveryBoy.password}
+                  onChange={(e) => setNewDeliveryBoy({ ...newDeliveryBoy, password: e.target.value })}
+                  className="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl"
+                />
+              </div>
+
+              <button
+                type="submit"
+                disabled={creatingDeliveryBoy}
+                className="py-2.5 px-4 bg-stationer-navy hover:bg-slate-800 disabled:opacity-50 text-white font-bold rounded-xl flex items-center justify-center gap-1.5"
+              >
+                <UserPlus className="w-4 h-4" />
+                <span>{creatingDeliveryBoy ? 'Creating...' : 'Add Delivery Boy'}</span>
+              </button>
+            </form>
+
+            {/* Delivery Boys List */}
+            {deliveryBoys.length === 0 ? (
+              <div className="p-8 text-center rounded-2xl border border-dashed border-slate-300 text-xs text-slate-500">
+                No delivery partners added yet. Use the form above to add your first delivery boy!
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {deliveryBoys.map((boy) => {
+                  const assignedCount = orders.filter(
+                    (o) => o.delivery_boy_id === boy.id && o.order_status !== 'delivered' && o.order_status !== 'cancelled'
+                  ).length;
+                  const deliveredCount = orders.filter(
+                    (o) => o.delivery_boy_id === boy.id && o.order_status === 'delivered'
+                  ).length;
+
+                  return (
+                    <div
+                      key={boy.id}
+                      className="p-4 rounded-2xl border border-slate-200 bg-slate-50/70 flex items-center justify-between gap-4 text-xs"
+                    >
+                      <div className="space-y-1">
+                        <div className="flex items-center gap-2">
+                          <span className="font-bold text-sm text-slate-900">{boy.full_name}</span>
+                          <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold uppercase">
+                            Delivery Partner
+                          </span>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-3 text-slate-600">
+                          <span className="flex items-center gap-1">
+                            <Mail className="w-3.5 h-3.5 text-slate-400" />
+                            {boy.email}
+                          </span>
+                          {boy.phone_number && (
+                            <a href={`tel:${boy.phone_number}`} className="flex items-center gap-1 text-blue-700 hover:underline font-medium">
+                              <Phone className="w-3.5 h-3.5" />
+                              {boy.phone_number}
+                            </a>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-2 pt-1">
+                          <span className="px-2 py-0.5 rounded-md bg-amber-100 text-amber-900 font-semibold">
+                            Active Deliveries: {assignedCount}
+                          </span>
+                          <span className="px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-900 font-semibold">
+                            Completed: {deliveredCount}
+                          </span>
+                        </div>
+                      </div>
+
+                      <button
+                        onClick={() => handleRemoveDeliveryBoy(boy.id, boy.full_name)}
+                        className="p-2 text-rose-600 hover:bg-rose-100 rounded-xl transition-colors"
+                        title="Remove Delivery Partner"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -1332,6 +1738,17 @@ export default function AdminDashboardPage() {
         <GstInvoiceModal
           order={invoiceOrder}
           onClose={() => setInvoiceOrder(null)}
+        />
+      )}
+
+      {/* Dynamic UPI QR Code Modal for Shop Counter / Doorstep Payment */}
+      {qrOrder && (
+        <UpiQrModal
+          order={qrOrder}
+          onClose={() => setQrOrder(null)}
+          onConfirmPaid={async (ord) => {
+            await handleMarkOrderPaid(ord.id);
+          }}
         />
       )}
 

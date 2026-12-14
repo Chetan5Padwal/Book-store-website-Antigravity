@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { 
   Search, ShoppingCart, User, Menu, X, BookOpen, 
-  MapPin, Phone, ShieldCheck, ChevronDown, LogOut 
+  MapPin, Phone, ShieldCheck, ChevronDown, LogOut, Truck 
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
@@ -11,7 +11,7 @@ export default function Navbar() {
   const [searchTerm, setSearchTerm] = useState('');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [userDropdownOpen, setUserDropdownOpen] = useState(false);
-  const { user, isAuthenticated, isAdmin, logout } = useAuth();
+  const { user, isAuthenticated, isAdmin, isDelivery, logout } = useAuth();
   const { totalItemCount, setIsCartOpen } = useCart();
   const navigate = useNavigate();
 
@@ -129,6 +129,11 @@ export default function Navbar() {
                           Shop Admin
                         </span>
                       )}
+                      {isDelivery && (
+                        <span className="inline-block mt-1 px-2 py-0.5 bg-emerald-100 text-emerald-800 text-[10px] font-bold rounded-full uppercase">
+                          Delivery Partner
+                        </span>
+                      )}
                     </div>
 
                     {isAdmin && (
@@ -139,6 +144,17 @@ export default function Navbar() {
                       >
                         <ShieldCheck className="w-4 h-4 text-amber-600" />
                         Admin Dashboard
+                      </Link>
+                    )}
+
+                    {(isDelivery || isAdmin) && (
+                      <Link
+                        to="/delivery"
+                        onClick={() => setUserDropdownOpen(false)}
+                        className="flex items-center gap-2 px-4 py-2 text-sm text-emerald-700 font-semibold hover:bg-emerald-50"
+                      >
+                        <Truck className="w-4 h-4 text-emerald-600" />
+                        Delivery Portal
                       </Link>
                     )}
 
@@ -301,6 +317,26 @@ export default function Navbar() {
           >
             Contact & Location (Talegaon)
           </Link>
+          {(isDelivery || isAdmin) && (
+            <Link
+              to="/delivery"
+              onClick={() => setMobileMenuOpen(false)}
+              className="flex items-center gap-2 py-2 text-base font-bold text-emerald-700 border-b border-slate-100"
+            >
+              <Truck className="w-4 h-4" />
+              Delivery Boy Portal
+            </Link>
+          )}
+          {isAdmin && (
+            <Link
+              to="/admin"
+              onClick={() => setMobileMenuOpen(false)}
+              className="flex items-center gap-2 py-2 text-base font-bold text-amber-700 border-b border-slate-100"
+            >
+              <ShieldCheck className="w-4 h-4" />
+              Admin Dashboard
+            </Link>
+          )}
           {!isAuthenticated && (
             <div className="pt-2 flex gap-2">
               <Link

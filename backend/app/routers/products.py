@@ -1,3 +1,4 @@
+import re
 from typing import List, Optional, Dict, Any
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
@@ -20,6 +21,7 @@ def list_products(
     category_slug: Optional[str] = Query(None),
     educational_class: Optional[str] = Query(None, description="e.g. 'Class 10'"),
     subject: Optional[str] = Query(None, description="e.g. 'Mathematics'"),
+    publisher: Optional[str] = Query(None, description="e.g. 'Balbharati (MSBSHSE)', 'Navneet', 'Classmate'"),
     language: Optional[str] = Query(None, description="e.g. 'Marathi', 'English'"),
     min_price: Optional[float] = Query(None, ge=0),
     max_price: Optional[float] = Query(None, ge=0),
@@ -39,6 +41,7 @@ def list_products(
         category_slug=category_slug,
         educational_class=educational_class,
         subject=subject,
+        publisher=publisher,
         language=language,
         min_price=min_price,
         max_price=max_price,
@@ -84,33 +87,77 @@ def get_categories(
         query = query.filter(Category.category_type == category_type)
     return query.order_by(Category.display_order.asc(), Category.name.asc()).all()
 
+def _class_sort_key(cls_label: str):
+    """Sorts 'Class 1'..'Class 12 Science' numerically first, then ranges, then 'All Classes' last."""
+    s = cls_label.strip()
+    sl = s.lower()
+    if sl in ("all classes", "general", "all"):
+        return (3, 999, sl)
+    m_exact = re.match(r"^(?:class|std)\s*(\d{1,2})\b", sl)
+    if m_exact:
+        return (0, int(m_exact.group(1)), sl)
+    m_ord = re.match(r"^(\d{1,2})(?:st|nd|rd|th)\s+std$", sl)
+    if m_ord:
+        return (0, int(m_ord.group(1)), sl)
+    m_range = re.match(r"^(\d{1,2})", sl)
+    if m_range:
+        return (1, int(m_range.group(1)), sl)
+    return (2, 500, sl)
+
+
 @router.get("/filter-options")
-def get_filter_options(db: Session = Depends(get_db)) -> Dict[str, Any]:
+def get_filter_options(
+    product_type: Optional[str] = Query(None, description="Filter options for 'book' or 'stationery'"),
+    category_slug: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+) -> Dict[str, Any]:
     """
-    Returns unique existing educational classes, subjects, publishers, and languages
-    currently in the database to populate smart frontend filter chips.
+    Returns accurate, context-aware filter options (numerically sorted classes,
+    relevant subjects, brands/publishers, languages, and non-empty categories)
+    matching the currently selected product_type / category.
     """
-    classes = db.query(Product.educational_class).filter(
-        Product.is_active == True, Product.educational_class != None
-    ).distinct().all()
-    
-    subjects = db.query(Product.subject).filter(
-        Product.is_active == True, Product.subject != None
-    ).distinct().all()
+    base = db.query(Product).join(Product.category, isouter=True).filter(Product.is_active == True)
+    if product_type and product_type.lower() not in ("all", ""):
+        base = base.filter(Product.product_type == product_type.lower())
+    if category_slug and category_slug.strip():
+        base = base.filter(Category.slug == category_slug.strip())
 
-    publishers = db.query(Product.publisher).filter(
-        Product.is_active == True, Product.publisher != None
-    ).distinct().all()
+    classes = [
+        c[0] for c in base.with_entities(Product.educational_class).filter(Product.educational_class.isnot(None)).distinct().all()
+        if c[0] and str(c[0]).strip()
+    ]
+    subjects = [
+        s[0] for s in base.with_entities(Product.subject).filter(Product.subject.isnot(None)).distinct().all()
+        if s[0] and str(s[0]).strip()
+    ]
+    publishers = [
+        p[0] for p in base.with_entities(Product.publisher).filter(Product.publisher.isnot(None)).distinct().all()
+        if p[0] and str(p[0]).strip()
+    ]
+    languages = [
+        l[0] for l in base.with_entities(Product.language).filter(Product.language.isnot(None)).distinct().all()
+        if l[0] and str(l[0]).strip()
+    ]
 
-    languages = db.query(Product.language).filter(
-        Product.is_active == True, Product.language != None
-    ).distinct().all()
+    # Non-empty categories for active product_type
+    cat_q = (
+        db.query(Category, func.count(Product.id).label("cnt"))
+        .join(Product, Product.category_id == Category.id)
+        .filter(Category.is_active == True, Product.is_active == True)
+    )
+    if product_type and product_type.lower() not in ("all", ""):
+        cat_q = cat_q.filter(Product.product_type == product_type.lower())
+    cat_rows = cat_q.group_by(Category.id).order_by(Category.display_order.asc(), Category.name.asc()).all()
 
     return {
-        "classes": sorted([c[0] for c in classes if c[0]]),
-        "subjects": sorted([s[0] for s in subjects if s[0]]),
-        "publishers": sorted([p[0] for p in publishers if p[0]]),
-        "languages": sorted([l[0] for l in languages if l[0]]),
+        "classes": sorted(classes, key=_class_sort_key),
+        "subjects": sorted(subjects),
+        "publishers": sorted(publishers),
+        "languages": sorted(languages),
+        "categories": [
+            {"id": c.id, "name": c.name, "slug": c.slug, "count": cnt}
+            for c, cnt in cat_rows
+        ],
     }
 
 @router.get("/{identifier}", response_model=ProductDetailOut)

@@ -31,6 +31,7 @@ class Settings(BaseSettings):
     STORE_PHONE: str = "+91 78409 73494"
     STORE_EMAIL: str = "chetanstationers.talegaon@gmail.com"
     STORE_WHATSAPP: str = "917840973494"
+    STORE_UPI_ID: str = "7840973494@ybl"
     STORE_GSTIN: str = ""
     STORE_STATE_CODE: str = "27"
     

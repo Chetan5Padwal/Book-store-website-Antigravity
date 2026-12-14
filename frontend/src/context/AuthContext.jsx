@@ -71,6 +71,7 @@ export const AuthProvider = ({ children }) => {
     loading,
     isAuthenticated: !!token && !!user,
     isAdmin: user?.role === 'admin',
+    isDelivery: user?.role === 'delivery',
     login,
     register,
     logout,

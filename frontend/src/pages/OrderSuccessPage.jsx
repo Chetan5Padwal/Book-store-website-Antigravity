@@ -7,6 +7,7 @@ import {
 import confetti from 'canvas-confetti';
 import { orderService } from '../services/api';
 import GstInvoiceModal from '../components/GstInvoiceModal';
+import { playPaymentReceivedSound } from '../utils/soundEffects';
 
 export default function OrderSuccessPage() {
   const { orderId } = useParams();
@@ -31,6 +32,7 @@ export default function OrderSuccessPage() {
       try {
         const res = await orderService.getOrderById(orderId);
         setOrder(res.data);
+        playPaymentReceivedSound();
       } catch (err) {
         console.error('Failed to load order info:', err);
       } finally {

@@ -3,21 +3,40 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
+from sqlalchemy import inspect, text
 
 from backend.app.core.config import settings
 from backend.app.database.session import engine, Base, SessionLocal
 from backend.app.database.seed_data import seed_database_if_empty
 
 # Import routers
-from backend.app.routers import auth, products, orders, payments, admin, reviews, contact
+from backend.app.routers import auth, products, orders, payments, admin, reviews, contact, delivery
+
+
+def ensure_order_delivery_columns():
+    """Safely adds delivery_boy_id / delivery_boy_name to existing SQLite or PostgreSQL orders tables."""
+    try:
+        inspector = inspect(engine)
+        if "orders" not in inspector.get_table_names():
+            return
+        cols = {c["name"] for c in inspector.get_columns("orders")}
+        with engine.begin() as conn:
+            if "delivery_boy_id" not in cols:
+                conn.execute(text("ALTER TABLE orders ADD COLUMN delivery_boy_id INTEGER"))
+            if "delivery_boy_name" not in cols:
+                conn.execute(text("ALTER TABLE orders ADD COLUMN delivery_boy_name VARCHAR(255)"))
+    except Exception:
+        pass
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # Startup: Ensure upload directory exists
     os.makedirs(settings.UPLOAD_DIR, exist_ok=True)
     
-    # Create all DB tables
+    # Create all DB tables & apply safe column migrations
     Base.metadata.create_all(bind=engine)
+    ensure_order_delivery_columns()
     
     # Seed sample database
     db = SessionLocal()
@@ -66,6 +85,7 @@ app.include_router(payments.router, prefix=settings.API_V1_STR)
 app.include_router(admin.router, prefix=settings.API_V1_STR)
 app.include_router(reviews.router, prefix=settings.API_V1_STR)
 app.include_router(contact.router, prefix=settings.API_V1_STR)
+app.include_router(delivery.router, prefix=settings.API_V1_STR)
 
 @app.get("/")
 def root():

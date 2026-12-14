@@ -10,6 +10,7 @@ from sqlalchemy import func, desc
 
 from backend.app.core.config import settings
 from backend.app.core.deps import get_current_admin
+from backend.app.core.security import get_password_hash
 from backend.app.database.session import get_db
 from backend.app.models.entities import (
     User, Product, Category, Order, OrderItem, Payment, InventoryLog, Coupon
@@ -276,6 +277,20 @@ def update_order_status(
     if update_data.payment_status:
         order.payment_status = update_data.payment_status
 
+    if update_data.delivery_boy_id is not None:
+        if update_data.delivery_boy_id == 0:
+            order.delivery_boy_id = None
+            order.delivery_boy_name = None
+        else:
+            dboy = db.query(User).filter(
+                User.id == update_data.delivery_boy_id,
+                User.role.in_(["delivery", "admin"])
+            ).first()
+            if not dboy:
+                raise HTTPException(status_code=404, detail="Delivery partner not found.")
+            order.delivery_boy_id = dboy.id
+            order.delivery_boy_name = dboy.full_name
+
     db.commit()
     db.refresh(order)
     return order
@@ -330,6 +345,96 @@ def bulk_delete_orders(
 
     db.commit()
     return {"deleted_count": len(deleted_ids), "deleted_ids": deleted_ids}
+
+
+# ---------------- Delivery Staff Management ----------------
+class DeliveryBoyCreate(BaseModel):
+    full_name: str
+    email: str
+    phone_number: str
+    password: str
+
+
+@router.get("/delivery-boys")
+def list_delivery_boys(
+    admin: User = Depends(get_current_admin),
+    db: Session = Depends(get_db)
+):
+    boys = db.query(User).filter(User.role == "delivery", User.is_active == True).order_by(User.id.desc()).all()
+    return [
+        {
+            "id": b.id,
+            "full_name": b.full_name,
+            "email": b.email,
+            "phone_number": b.phone_number,
+            "role": b.role,
+            "is_active": b.is_active,
+            "created_at": b.created_at,
+        }
+        for b in boys
+    ]
+
+
+@router.post("/delivery-boys", status_code=status.HTTP_201_CREATED)
+def create_delivery_boy(
+    payload: DeliveryBoyCreate,
+    admin: User = Depends(get_current_admin),
+    db: Session = Depends(get_db)
+):
+    email_clean = payload.email.strip().lower()
+    if len(payload.password) < 6:
+        raise HTTPException(status_code=400, detail="Password must be at least 6 characters.")
+    existing = db.query(User).filter(User.email == email_clean).first()
+    if existing:
+        if existing.role == "admin":
+            raise HTTPException(status_code=400, detail="Cannot overwrite an administrator account.")
+        existing.full_name = payload.full_name.strip()
+        existing.phone_number = payload.phone_number.strip()
+        existing.hashed_password = get_password_hash(payload.password)
+        existing.role = "delivery"
+        existing.is_active = True
+        db.commit()
+        db.refresh(existing)
+        return {
+            "id": existing.id,
+            "full_name": existing.full_name,
+            "email": existing.email,
+            "phone_number": existing.phone_number,
+            "role": existing.role,
+        }
+
+    new_boy = User(
+        full_name=payload.full_name.strip(),
+        email=email_clean,
+        phone_number=payload.phone_number.strip(),
+        hashed_password=get_password_hash(payload.password),
+        role="delivery",
+        is_active=True,
+    )
+    db.add(new_boy)
+    db.commit()
+    db.refresh(new_boy)
+    return {
+        "id": new_boy.id,
+        "full_name": new_boy.full_name,
+        "email": new_boy.email,
+        "phone_number": new_boy.phone_number,
+        "role": new_boy.role,
+    }
+
+
+@router.delete("/delivery-boys/{user_id}", status_code=status.HTTP_204_NO_CONTENT)
+def remove_delivery_boy(
+    user_id: int,
+    admin: User = Depends(get_current_admin),
+    db: Session = Depends(get_db)
+):
+    boy = db.query(User).filter(User.id == user_id, User.role == "delivery").first()
+    if not boy:
+        raise HTTPException(status_code=404, detail="Delivery partner not found.")
+    boy.is_active = False
+    db.commit()
+    return None
 
 # ---------------- Image & File Uploads ----------------
 @router.post("/upload-image")

@@ -73,6 +73,7 @@ class SearchService:
         category_slug: Optional[str] = None,
         educational_class: Optional[str] = None,
         subject: Optional[str] = None,
+        publisher: Optional[str] = None,
         language: Optional[str] = None,
         min_price: Optional[float] = None,
         max_price: Optional[float] = None,
@@ -143,13 +144,41 @@ class SearchService:
             db_query = db_query.filter(Category.slug == category_slug)
 
         if educational_class and educational_class.lower() != "all":
-            db_query = db_query.filter(Product.educational_class.ilike(f"%{educational_class}%"))
+            cls_clean = educational_class.strip()
+            # Prevent 'Class 1' from matching 'Class 10', 'Class 11', 'Class 12'
+            m = re.fullmatch(r"(?:class|std)\s*(\d{1,2})(?:\s+(science|commerce|arts))?", cls_clean, re.I)
+            if m:
+                num = int(m.group(1))
+                stream = (m.group(2) or "").lower()
+                suffix = {1: "st", 2: "nd", 3: "rd"}.get(num, "th")
+                if stream:
+                    candidates = [
+                        f"class {num} {stream}",
+                        f"{num}{suffix} std {stream}",
+                        f"std {num} {stream}",
+                    ]
+                else:
+                    candidates = [
+                        f"class {num}",
+                        f"{num}{suffix} std",
+                        f"std {num}",
+                        f"class {num} science",
+                        f"class {num} commerce",
+                        f"class {num} arts",
+                        f"{num}{suffix} std science",
+                    ]
+                db_query = db_query.filter(func.lower(Product.educational_class).in_(candidates))
+            else:
+                db_query = db_query.filter(func.lower(Product.educational_class) == cls_clean.lower())
 
         if subject and subject.lower() != "all":
-            db_query = db_query.filter(Product.subject.ilike(f"%{subject}%"))
+            db_query = db_query.filter(func.lower(Product.subject) == subject.strip().lower())
+
+        if publisher and publisher.lower() != "all":
+            db_query = db_query.filter(func.lower(Product.publisher) == publisher.strip().lower())
 
         if language and language.lower() != "all":
-            db_query = db_query.filter(Product.language.ilike(f"%{language}%"))
+            db_query = db_query.filter(func.lower(Product.language) == language.strip().lower())
 
         if min_price is not None:
             effective_price = func.coalesce(Product.discounted_price, Product.price)

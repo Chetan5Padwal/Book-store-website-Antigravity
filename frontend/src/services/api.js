@@ -43,7 +43,7 @@ export const productService = {
   getFeatured: () => api.get('/products/featured'),
   getBestsellers: () => api.get('/products/bestsellers'),
   getCategories: (type) => api.get('/products/categories', { params: { category_type: type } }),
-  getFilterOptions: () => api.get('/products/filter-options'),
+  getFilterOptions: (params) => api.get('/products/filter-options', { params }),
 };
 
 export const authService = {
@@ -91,6 +91,14 @@ export const adminService = {
   }),
   getCoupons: () => api.get('/admin/coupons'),
   createCoupon: (data) => api.post('/admin/coupons', data),
+  getDeliveryBoys: () => api.get('/admin/delivery-boys'),
+  createDeliveryBoy: (data) => api.post('/admin/delivery-boys', data),
+  removeDeliveryBoy: (id) => api.delete(`/admin/delivery-boys/${id}`),
+};
+
+export const deliveryService = {
+  getOrders: (statusFilter = 'active') => api.get('/delivery/orders', { params: { status_filter: statusFilter } }),
+  updateOrder: (orderId, data) => api.post(`/delivery/orders/${orderId}/update`, data),
 };
 
 export const reviewService = {

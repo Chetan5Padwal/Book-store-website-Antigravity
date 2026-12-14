@@ -22,6 +22,7 @@ import LoginPage from './pages/LoginPage';
 import RegisterPage from './pages/RegisterPage';
 import ProfilePage from './pages/ProfilePage';
 import AdminDashboardPage from './pages/AdminDashboardPage';
+import DeliveryPortalPage from './pages/DeliveryPortalPage';
 
 // Scroll to top helper
 function ScrollToTop() {
@@ -57,6 +58,7 @@ export default function App() {
           <Route path="/register" element={<RegisterPage />} />
           <Route path="/profile" element={<ProfilePage />} />
           <Route path="/admin" element={<AdminDashboardPage />} />
+          <Route path="/delivery" element={<DeliveryPortalPage />} />
         </Routes>
       </main>
 

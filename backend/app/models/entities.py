@@ -157,6 +157,10 @@ class Order(Base):
     razorpay_order_id = Column(String(100), index=True, nullable=True)
     razorpay_payment_id = Column(String(100), index=True, nullable=True)
     razorpay_signature = Column(String(255), nullable=True)
+
+    # Assigned Delivery Staff (optional)
+    delivery_boy_id = Column(Integer, nullable=True, index=True)
+    delivery_boy_name = Column(String(255), nullable=True)
     
     created_at = Column(DateTime, default=datetime.datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.datetime.utcnow, onupdate=datetime.datetime.utcnow)

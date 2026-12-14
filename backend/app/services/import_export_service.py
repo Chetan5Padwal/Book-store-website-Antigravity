@@ -52,23 +52,61 @@ class ImportExportService:
 
         # Field alias mapping
         col_map = {
-            "title": ["title", "book_name", "product_name", "name"],
+            "sku": ["sku", "sku_code", "item_code", "product_code"],
+            "title": ["title", "book_name", "product_name", "name", "item_name"],
             "product_type": ["product_type", "type", "item_type"],
             "category": ["category", "book_category", "category_name"],
             "author": ["author", "author_name", "writer"],
-            "publisher": ["publisher", "publication"],
+            "publisher": ["publisher", "publication", "brand_publisher", "brand", "brand_name"],
             "isbn": ["isbn", "isbn_code", "barcode"],
-            "class": ["class", "educational_class", "standard", "grade"],
-            "subject": ["subject"],
+            "class": ["class", "educational_class", "standard", "standard_class", "std", "grade"],
+            "subject": ["subject", "sub_category", "subcategory"],
             "language": ["language", "medium"],
-            "price": ["price", "mrp", "regular_price"],
-            "discounted_price": ["discounted_price", "offer_price", "selling_price", "sale_price"],
-            "stock": ["stock", "stock_quantity", "quantity", "qty"],
+            "price": ["price", "mrp", "mrp_inr", "mrp_(inr)", "price_inr", "regular_price", "rate", "unit_price"],
+            "discounted_price": ["discounted_price", "offer_price", "selling_price", "sale_price", "selling_price_inr"],
+            "stock": ["stock", "stock_quantity", "quantity", "qty", "available_stock"],
             "description": ["description", "details", "desc"],
             "featured": ["featured", "is_featured"],
             "bestseller": ["bestseller", "is_bestseller"],
             "image_url": ["image_url", "image", "photo_url"]
         }
+
+        def parse_number(val):
+            if val is None or pd.isna(val):
+                return None
+            cleaned = re.sub(r"[^\d.\-]", "", str(val).strip())
+            if not cleaned:
+                return None
+            return float(cleaned)
+
+        def infer_product_type(raw_type, category_str, sku_str):
+            if raw_type is not None and str(raw_type).strip():
+                t = str(raw_type).strip().lower()
+                return "stationery" if "station" in t else "book"
+            cat_l = (str(category_str or "").lower())
+            sku_l = (str(sku_str or "").lower())
+            stationery_keywords = (
+                "notebook", "pen", "pencil", "eraser", "sharpener", "geometry",
+                "scale", "ruler", "school supplies", "art", "craft", "office",
+                "stationery", "register", "glue", "stapler", "crayon", "pastel",
+            )
+            if any(k in cat_l for k in stationery_keywords):
+                return "stationery"
+            if sku_l.startswith(("nb-", "pn-", "pc-", "er-", "sh-", "gm-", "sc-", "st-")):
+                return "stationery"
+            return "book"
+
+        def infer_language(raw_lang, subject_str, title_str):
+            if raw_lang is not None and str(raw_lang).strip():
+                return str(raw_lang).strip()
+            combined = f"{subject_str or ''} {title_str or ''}".lower()
+            if "marathi" in combined:
+                return "Marathi"
+            if "hindi" in combined:
+                return "Hindi"
+            if "sanskrit" in combined:
+                return "Sanskrit"
+            return "English"
 
         def get_val(row, field_key, default=None):
             for candidate in col_map.get(field_key, []):
@@ -92,33 +130,36 @@ class ImportExportService:
                 continue
 
             title = str(title).strip()
-            raw_price = get_val(row, "price", 0)
+            raw_price = get_val(row, "price")
             try:
-                price = float(raw_price)
-                if price <= 0:
-                    price = 100.0
+                parsed_price = parse_number(raw_price)
+                if parsed_price is None or parsed_price <= 0:
+                    errors.append(f"Row {row_num} ('{title}'): Skipped due to missing or invalid price/MRP.")
+                    continue
+                price = round(parsed_price, 2)
             except (ValueError, TypeError):
-                price = 100.0
+                errors.append(f"Row {row_num} ('{title}'): Skipped due to invalid price '{raw_price}'.")
+                continue
 
             raw_disc_price = get_val(row, "discounted_price")
             discounted_price = None
             if raw_disc_price is not None and pd.notna(raw_disc_price):
                 try:
-                    discounted_price = float(raw_disc_price)
+                    parsed_disc = parse_number(raw_disc_price)
+                    if parsed_disc is not None and parsed_disc > 0:
+                        discounted_price = round(parsed_disc, 2)
                 except (ValueError, TypeError):
                     discounted_price = None
 
             raw_stock = get_val(row, "stock", 10)
             try:
-                stock_quantity = int(raw_stock)
+                stock_quantity = max(0, int(round(parse_number(raw_stock))))
             except (ValueError, TypeError):
                 stock_quantity = 10
 
-            product_type = str(get_val(row, "product_type", "book")).strip().lower()
-            if "station" in product_type:
-                product_type = "stationery"
-            else:
-                product_type = "book"
+            sku = str(get_val(row, "sku", "")).strip() or None
+            raw_cat_for_type = get_val(row, "category")
+            product_type = infer_product_type(get_val(row, "product_type"), raw_cat_for_type, sku)
 
             category_name = get_val(row, "category")
             category_id = None
@@ -166,7 +207,7 @@ class ImportExportService:
             isbn = str(get_val(row, "isbn", "")).strip() or None
             edu_class = str(get_val(row, "class", "")).strip() or None
             subject = str(get_val(row, "subject", "")).strip() or None
-            language = str(get_val(row, "language", "English")).strip() or "English"
+            language = infer_language(get_val(row, "language"), subject, title)
             description = str(get_val(row, "description", "")).strip() or None
             image_url = str(get_val(row, "image_url", "")).strip() or None
             
@@ -175,19 +216,25 @@ class ImportExportService:
 
             base_slug = slugify(title)
             
-            # Check if product with matching ISBN or matching slug already exists
+            # Check if product with matching SKU, ISBN, or title already exists
             existing = None
-            if isbn:
+            if sku:
+                existing = db.query(Product).filter(Product.sku == sku).first()
+            if not existing and isbn:
                 existing = db.query(Product).filter(Product.isbn == isbn).first()
             if not existing:
                 existing = db.query(Product).filter(Product.title == title).first()
 
             if existing:
                 # Update existing
+                existing.title = title
+                existing.product_type = product_type
                 existing.price = price
                 existing.discounted_price = discounted_price
                 prev_stock = existing.stock_quantity
                 existing.stock_quantity = stock_quantity
+                if sku:
+                    existing.sku = sku
                 if category_id:
                     existing.category_id = category_id
                 if author:
@@ -198,12 +245,15 @@ class ImportExportService:
                     existing.educational_class = edu_class
                 if subject:
                     existing.subject = subject
+                if language:
+                    existing.language = language
                 if description:
                     existing.description = description
                 if image_url:
                     existing.image_url = image_url
                 existing.is_featured = is_featured
                 existing.is_bestseller = is_bestseller
+                existing.is_active = True
                 
                 # Log stock adjustment if changed
                 if prev_stock != stock_quantity:
@@ -227,6 +277,7 @@ class ImportExportService:
                 new_product = Product(
                     title=title,
                     slug=unique_slug,
+                    sku=sku,
                     product_type=product_type,
                     category_id=category_id,
                     author=author,

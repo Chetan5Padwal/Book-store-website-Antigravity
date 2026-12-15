@@ -154,6 +154,20 @@ def create_order(
     while db.query(Order).filter(Order.id == order_id).first():
         order_id = generate_order_id()
 
+    # 5b. Auto-assign active delivery boy to Home Delivery orders
+    assigned_boy_id = None
+    assigned_boy_name = None
+    if order_in.fulfilment_type.lower() == "delivery":
+        default_boy = (
+            db.query(User)
+            .filter(User.role == "delivery", User.is_active == True)
+            .order_by(User.id.desc())
+            .first()
+        )
+        if default_boy:
+            assigned_boy_id = default_boy.id
+            assigned_boy_name = default_boy.full_name
+
     # 6. Create Order record
     db_order = Order(
         id=order_id,
@@ -174,7 +188,9 @@ def create_order(
         total_amount=total_amount,
         order_status="pending",
         payment_status="pending",
-        payment_method=payment_method
+        payment_method=payment_method,
+        delivery_boy_id=assigned_boy_id,
+        delivery_boy_name=assigned_boy_name,
     )
     db.add(db_order)
     db.flush()

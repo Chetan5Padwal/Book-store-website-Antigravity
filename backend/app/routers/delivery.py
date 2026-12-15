@@ -1,10 +1,13 @@
 import json
 import datetime
 from typing import List, Optional
-from fastapi import APIRouter, Depends, HTTPException, Query
+from urllib.parse import quote
+import requests
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
+from backend.app.core.config import settings
 from backend.app.core.deps import get_current_delivery_or_admin
 from backend.app.database.session import get_db
 from backend.app.models.entities import Order, Payment, User
@@ -44,6 +47,53 @@ def get_delivery_orders(
         query = query.filter(Order.order_status == "delivered")
 
     return query.order_by(Order.created_at.desc()).all()
+
+
+@router.get("/orders/{order_id}/upi-qr")
+def get_order_upi_qr(
+    order_id: str,
+    current_user: User = Depends(get_current_delivery_or_admin),
+    db: Session = Depends(get_db),
+):
+    """
+    Generates a locked, exact-amount NPCI UPI QR PNG strictly on the server using
+    settings.STORE_UPI_ID so the Store UPI ID is never exposed or editable on the
+    delivery boy's phone.
+    """
+    order = db.query(Order).filter(Order.id == order_id).first()
+    if not order:
+        raise HTTPException(status_code=404, detail="Order not found.")
+
+    upi_id = (settings.STORE_UPI_ID or "").strip()
+    if not upi_id or "@" not in upi_id:
+        raise HTTPException(status_code=500, detail="Store UPI ID is not configured on the server.")
+
+    amount_str = f"{float(order.total_amount or 0):.2f}"
+    upi_uri = (
+        f"upi://pay?pa={quote(upi_id, safe='@')}"
+        f"&pn={quote('Chetan Stationers')}"
+        f"&am={amount_str}&cu=INR"
+        f"&tn={quote(f'Order {order.id}')}"
+    )
+    qr_service_url = (
+        f"https://api.qrserver.com/v1/create-qr-code/"
+        f"?size=280x280&margin=12&data={quote(upi_uri, safe='')}"
+    )
+
+    try:
+        resp = requests.get(qr_service_url, timeout=10)
+        if resp.status_code != 200 or not resp.content:
+            raise HTTPException(status_code=502, detail="Could not generate QR code right now.")
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(status_code=502, detail="QR generator service temporarily unreachable.")
+
+    return Response(
+        content=resp.content,
+        media_type="image/png",
+        headers={"Cache-Control": "no-store"},
+    )
 
 
 @router.post("/orders/{order_id}/update", response_model=OrderOut)

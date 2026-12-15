@@ -247,6 +247,25 @@ def get_all_orders(
     admin: User = Depends(get_current_admin),
     db: Session = Depends(get_db)
 ):
+    # Ensure any unassigned Home Delivery orders automatically get the active delivery boy
+    default_boy = (
+        db.query(User)
+        .filter(User.role == "delivery", User.is_active == True)
+        .order_by(User.id.desc())
+        .first()
+    )
+    if default_boy:
+        unassigned = (
+            db.query(Order)
+            .filter(Order.fulfilment_type == "delivery", Order.delivery_boy_id.is_(None))
+            .all()
+        )
+        if unassigned:
+            for ord_obj in unassigned:
+                ord_obj.delivery_boy_id = default_boy.id
+                ord_obj.delivery_boy_name = default_boy.full_name
+            db.commit()
+
     query = db.query(Order)
     if status_filter and status_filter != "all":
         query = query.filter(Order.order_status == status_filter)
@@ -402,6 +421,15 @@ def create_delivery_boy(
         existing.hashed_password = get_password_hash(payload.password)
         existing.role = "delivery"
         existing.is_active = True
+        db.flush()
+        # Automatically assign to all unassigned & active Home Delivery orders
+        db.query(Order).filter(
+            Order.fulfilment_type == "delivery",
+            (Order.delivery_boy_id.is_(None)) | (Order.order_status.in_(["pending", "confirmed", "processing", "dispatched"]))
+        ).update(
+            {Order.delivery_boy_id: existing.id, Order.delivery_boy_name: existing.full_name},
+            synchronize_session=False,
+        )
         db.commit()
         db.refresh(existing)
         return {
@@ -421,6 +449,15 @@ def create_delivery_boy(
         is_active=True,
     )
     db.add(new_boy)
+    db.flush()
+    # Automatically assign to all unassigned & active Home Delivery orders
+    db.query(Order).filter(
+        Order.fulfilment_type == "delivery",
+        (Order.delivery_boy_id.is_(None)) | (Order.order_status.in_(["pending", "confirmed", "processing", "dispatched"]))
+    ).update(
+        {Order.delivery_boy_id: new_boy.id, Order.delivery_boy_name: new_boy.full_name},
+        synchronize_session=False,
+    )
     db.commit()
     db.refresh(new_boy)
     return {

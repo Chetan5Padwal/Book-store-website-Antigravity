@@ -21,7 +21,6 @@ def get_store_info() -> Dict[str, Any]:
         "phone": settings.STORE_PHONE,
         "email": settings.STORE_EMAIL,
         "whatsapp": settings.STORE_WHATSAPP,
-        "upi_id": settings.STORE_UPI_ID,
         "gstin": settings.STORE_GSTIN,
         "state_code": settings.STORE_STATE_CODE,
         "whatsapp_link": f"https://wa.me/{settings.STORE_WHATSAPP}?text=Hello%20Chetan%20Stationers,%20I%20have%20an%20inquiry%20regarding%20books/stationery.",

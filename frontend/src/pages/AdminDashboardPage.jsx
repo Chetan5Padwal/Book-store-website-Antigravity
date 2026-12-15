@@ -458,31 +458,19 @@ export default function AdminDashboardPage() {
     }
   };
 
-  const handleAssignDeliveryBoy = async (orderId, boyIdStr) => {
-    const boyId = boyIdStr ? parseInt(boyIdStr, 10) : 0;
-    try {
-      const res = await adminService.updateOrderStatus(orderId, { delivery_boy_id: boyId });
-      setOrders((prev) => prev.map((o) => (o.id === orderId ? res.data : o)));
-      showToast(
-        'order',
-        boyId ? 'Delivery Partner Assigned' : 'Delivery Partner Unassigned',
-        boyId
-          ? `Order ${orderId} assigned to ${res.data.delivery_boy_name || 'Delivery Partner'}.`
-          : `Delivery partner removed from order ${orderId}.`
-      );
-    } catch (err) {
-      alert(err.response?.data?.detail || 'Failed to assign delivery partner.');
-    }
-  };
-
   const handleCreateDeliveryBoy = async (e) => {
     e.preventDefault();
     setCreatingDeliveryBoy(true);
     try {
       const res = await adminService.createDeliveryBoy(newDeliveryBoy);
-      setDeliveryBoys((prev) => [res.data, ...prev]);
+      setDeliveryBoys((prev) => [res.data, ...prev.filter((b) => b.id !== res.data.id)]);
       setNewDeliveryBoy({ full_name: '', email: '', phone_number: '', password: '' });
-      showToast('delivered', 'Delivery Partner Created!', `${res.data.full_name} can now log in at /login and open /delivery.`);
+      showToast(
+        'delivered',
+        'Delivery Partner Saved & Auto-Assigned!',
+        `${res.data.full_name} is now automatically assigned to all Home Delivery orders.`
+      );
+      loadAllData();
     } catch (err) {
       alert(err.response?.data?.detail || 'Failed to create delivery partner account.');
     } finally {
@@ -1190,42 +1178,31 @@ export default function AdminDashboardPage() {
                       </div>
                     </div>
 
-                    {/* Delivery Partner Assignment Row (for Home Delivery Orders) */}
+                    {/* Auto-Assigned Delivery Partner Display (for Home Delivery Orders) */}
                     {order.fulfilment_type === 'delivery' && (
                       <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl bg-white border border-slate-200/80">
                         <div className="flex items-center gap-2 text-xs">
                           <Truck className="w-4 h-4 text-emerald-600 shrink-0" />
                           <span className="font-semibold text-slate-700">Delivery Boy:</span>
-                          {order.delivery_boy_name ? (
-                            <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 font-bold border border-emerald-200">
-                              {order.delivery_boy_name}
+                          {order.delivery_boy_name || deliveryBoys[0]?.full_name ? (
+                            <span className="px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-800 font-bold border border-emerald-200">
+                              {order.delivery_boy_name || deliveryBoys[0]?.full_name}
+                              {deliveryBoys.find((b) => b.id === order.delivery_boy_id)?.phone_number
+                                ? ` • ${deliveryBoys.find((b) => b.id === order.delivery_boy_id).phone_number}`
+                                : deliveryBoys[0]?.phone_number && !order.delivery_boy_id
+                                ? ` • ${deliveryBoys[0].phone_number}`
+                                : ''}
                             </span>
                           ) : (
-                            <span className="text-slate-400 italic">Not assigned yet</span>
-                          )}
-                        </div>
-                        <div className="flex items-center gap-2">
-                          <select
-                            value={order.delivery_boy_id || ''}
-                            onChange={(e) => handleAssignDeliveryBoy(order.id, e.target.value)}
-                            className="px-2.5 py-1 rounded-lg border border-slate-300 bg-slate-50 text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                          >
-                            <option value="">-- Unassigned --</option>
-                            {deliveryBoys.map((boy) => (
-                              <option key={boy.id} value={boy.id}>
-                                {boy.full_name} ({boy.phone_number || boy.email})
-                              </option>
-                            ))}
-                          </select>
-                          {deliveryBoys.length === 0 && (
                             <button
                               onClick={() => setActiveTab('delivery')}
-                              className="text-[11px] font-bold text-amber-700 hover:underline"
+                              className="text-xs font-bold text-amber-700 hover:underline"
                             >
-                              + Add Delivery Boy
+                              + Add Delivery Boy in Delivery Team
                             </button>
                           )}
                         </div>
+                        <span className="text-[11px] text-slate-400 font-medium">Auto-assigned</span>
                       </div>
                     )}
 

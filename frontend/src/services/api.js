@@ -100,6 +100,7 @@ export const adminService = {
 export const deliveryService = {
   getOrders: (statusFilter = 'active') => api.get('/delivery/orders', { params: { status_filter: statusFilter } }),
   updateOrder: (orderId, data) => api.post(`/delivery/orders/${orderId}/update`, data),
+  getOrderUpiQr: (orderId) => api.get(`/delivery/orders/${orderId}/upi-qr`, { responseType: 'blob' }),
 };
 
 export const reviewService = {

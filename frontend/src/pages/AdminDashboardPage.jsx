@@ -61,6 +61,7 @@ export default function AdminDashboardPage() {
   const [qrOrder, setQrOrder] = useState(null);
   const [selectedOrderIds, setSelectedOrderIds] = useState([]);
   const [bulkDeletingOrders, setBulkDeletingOrders] = useState(false);
+  const [exportingExcel, setExportingExcel] = useState(false);
 
   // Delivery Team State
   const [deliveryBoys, setDeliveryBoys] = useState([]);
@@ -81,11 +82,43 @@ export default function AdminDashboardPage() {
   const formatPaymentMode = (method) => {
     const m = (method || '').toLowerCase();
     if (m === 'upi_qr' || m === 'doorstep_upi_qr' || m === 'upi') return 'UPI QR';
+    if (m === 'razorpay_upi') return 'Online UPI';
+    if (m === 'razorpay_card') return 'Online Card';
+    if (m === 'razorpay_netbanking') return 'NetBanking';
+    if (m === 'razorpay_wallet') return 'Wallet';
     if (m === 'cash' || m === 'cash_on_delivery') return 'Cash';
     if (m === 'razorpay') return 'Online (Razorpay)';
     if (m === 'cod') return 'COD';
     if (m === 'store_pay') return 'Pay at Shop';
     return method || 'Cash';
+  };
+
+  const handleDownloadDailyExcel = async () => {
+    setExportingExcel(true);
+    try {
+      const res = await adminService.exportDailyOrdersExcel();
+      const blob = new Blob([res.data], {
+        type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      const istStamp = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+      a.href = url;
+      a.download = `chetan_stationers_daily_orders_${istStamp}.xlsx`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      showToast(
+        'delivered',
+        'Daily Orders Excel Downloaded!',
+        'Contains a separate sheet for each IST day (cut over at 00:00 IST) with Products, Payment Mode & UPI UTR.'
+      );
+    } catch (err) {
+      alert(err.response?.data?.detail || 'Failed to download Daily Orders Excel.');
+    } finally {
+      setExportingExcel(false);
+    }
   };
 
   // Inventory Tab State
@@ -433,10 +466,11 @@ export default function AdminDashboardPage() {
     }
   };
 
-  const handleMarkOrderPaid = async (orderId, paymentMethod = null) => {
+  const handleMarkOrderPaid = async (orderId, paymentMethod = null, upiUtr = '') => {
     try {
       const payload = { payment_status: 'paid' };
       if (paymentMethod) payload.payment_method = paymentMethod;
+      if (upiUtr && upiUtr.trim()) payload.upi_utr = upiUtr.trim();
       const res = await adminService.updateOrderStatus(orderId, payload);
       const updated = res.data;
       setOrders((prev) => prev.map((o) => (o.id === orderId ? updated : o)));
@@ -451,7 +485,7 @@ export default function AdminDashboardPage() {
       showToast(
         'payment',
         'Payment Received!',
-        `Order ${orderId} marked as PAID (${formatPaymentMode(updated.payment_method)}).`
+        `Order ${orderId} marked as PAID (${formatPaymentMode(updated.payment_method)})${updated.upi_utr ? ` • UTR: ${updated.upi_utr}` : ''}.`
       );
     } catch (err) {
       alert(err.response?.data?.detail || 'Failed to mark order as paid.');
@@ -1069,6 +1103,17 @@ export default function AdminDashboardPage() {
                   Customer Orders ({orders.length})
                 </h2>
 
+                <button
+                  type="button"
+                  onClick={handleDownloadDailyExcel}
+                  disabled={exportingExcel}
+                  className="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-sm disabled:opacity-60"
+                  title="Download Excel register with a separate sheet for each IST day (00:00 IST), Customer, Products, Payment Mode & UPI UTR"
+                >
+                  <FileSpreadsheet className="w-4 h-4" />
+                  <span>{exportingExcel ? 'Building Excel...' : 'Daily Orders Excel (.xlsx)'}</span>
+                </button>
+
                 {visibleOrders.length > 0 && (
                   <label className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200/70 cursor-pointer text-xs font-semibold text-slate-700">
                     <input
@@ -1140,12 +1185,17 @@ export default function AdminDashboardPage() {
                         </span>
                       </div>
 
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
                         <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase ${
                           order.payment_status === 'paid' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'
                         }`}>
                           Payment: {order.payment_status} ({formatPaymentMode(order.payment_method)})
                         </span>
+                        {order.upi_utr && (
+                          <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold bg-indigo-50 text-indigo-800 border border-indigo-200">
+                            UTR: {order.upi_utr}
+                          </span>
+                        )}
                         <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase ${
                           order.order_status === 'delivered'
                             ? 'bg-emerald-100 text-emerald-800'
@@ -1914,8 +1964,8 @@ export default function AdminDashboardPage() {
         <UpiQrModal
           order={qrOrder}
           onClose={() => setQrOrder(null)}
-          onConfirmPaid={async (ord) => {
-            await handleMarkOrderPaid(ord.id, 'upi_qr');
+          onConfirmPaid={async (ord, mode, utr) => {
+            await handleMarkOrderPaid(ord.id, mode || 'upi_qr', utr);
           }}
         />
       )}

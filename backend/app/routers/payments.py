@@ -122,6 +122,11 @@ def verify_payment(
             detail="Payment verification failed: invalid signature. Order marked as failed."
         )
 
+    # Fetch live Razorpay payment details to capture exact method (UPI/Card/etc.) & 12-digit UPI UTR (RRN)
+    rzp_details = razorpay_service.fetch_payment_details(payload.razorpay_payment_id)
+    extracted_utr = razorpay_service.extract_upi_utr(rzp_details)
+    rzp_method = (rzp_details.get("method") or "").strip().lower() if isinstance(rzp_details, dict) else ""
+
     # Record Payment entity
     existing_payment = db.query(Payment).filter(
         Payment.razorpay_payment_id == payload.razorpay_payment_id
@@ -129,7 +134,7 @@ def verify_payment(
     if not existing_payment:
         payment_record = Payment(
             order_id=order.id,
-            payment_method="razorpay",
+            payment_method=f"razorpay_{rzp_method}" if rzp_method else "razorpay",
             razorpay_order_id=payload.razorpay_order_id,
             razorpay_payment_id=payload.razorpay_payment_id,
             amount=order.total_amount,
@@ -138,7 +143,10 @@ def verify_payment(
             raw_response=json.dumps({
                 "order_id": payload.razorpay_order_id,
                 "payment_id": payload.razorpay_payment_id,
-                "signature": payload.razorpay_signature
+                "signature": payload.razorpay_signature,
+                "method": rzp_method or "razorpay",
+                "upi_utr": extracted_utr,
+                "acquirer_data": (rzp_details or {}).get("acquirer_data") if isinstance(rzp_details, dict) else None,
             })
         )
         db.add(payment_record)
@@ -148,6 +156,12 @@ def verify_payment(
     order.order_status = "confirmed"
     order.razorpay_payment_id = payload.razorpay_payment_id
     order.razorpay_signature = payload.razorpay_signature
+    if rzp_method == "upi":
+        order.payment_method = "razorpay_upi"
+    elif rzp_method in ("card", "netbanking", "wallet"):
+        order.payment_method = f"razorpay_{rzp_method}"
+    if extracted_utr:
+        order.upi_utr = extracted_utr
 
     # Deduct inventory stock upon verified payment
     inventory_service.deduct_stock_for_order(db, order)
@@ -195,11 +209,16 @@ async def razorpay_webhook(
 
             if rzp_order_id:
                 order = db.query(Order).filter(Order.razorpay_order_id == rzp_order_id).first()
+                extracted_utr = razorpay_service.extract_upi_utr(payment_entity)
                 if order and order.payment_status != "paid":
                     order.payment_status = "paid"
                     order.order_status = "confirmed"
                     if rzp_payment_id:
                         order.razorpay_payment_id = rzp_payment_id
+                    if pay_method and pay_method != "razorpay":
+                        order.payment_method = f"razorpay_{pay_method.lower()}"
+                    if extracted_utr:
+                        order.upi_utr = extracted_utr
 
                     existing_payment = None
                     if rzp_payment_id:

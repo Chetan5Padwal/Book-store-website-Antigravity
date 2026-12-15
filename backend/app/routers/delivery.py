@@ -20,6 +20,7 @@ class DeliveryOrderUpdate(BaseModel):
     order_status: Optional[str] = None      # "dispatched" or "delivered"
     payment_status: Optional[str] = None    # "paid"
     collection_mode: Optional[str] = None   # "upi_qr" or "cash"
+    upi_utr: Optional[str] = None           # Optional 12-digit UPI UTR / Ref No.
     delivery_note: Optional[str] = None
 
 
@@ -130,6 +131,9 @@ def update_delivery_order(
         order.payment_status = "paid"
         is_upi = (payload.collection_mode or "").strip().lower() in ("upi", "upi_qr", "qr")
         order.payment_method = "upi_qr" if is_upi else "cash"
+        cleaned_utr = (payload.upi_utr or "").strip() or None
+        if cleaned_utr:
+            order.upi_utr = cleaned_utr
         # Auto-mark delivered when delivery boy collects payment at doorstep
         if not payload.order_status:
             order.order_status = "delivered"
@@ -145,10 +149,13 @@ def update_delivery_order(
                     "collected_by": current_user.full_name,
                     "collected_by_id": current_user.id,
                     "mode": mode_label,
+                    "upi_utr": cleaned_utr,
                     "timestamp": datetime.datetime.utcnow().isoformat(),
                 }),
             )
         )
+    elif payload.upi_utr and payload.upi_utr.strip():
+        order.upi_utr = payload.upi_utr.strip()
 
     if payload.delivery_note and payload.delivery_note.strip():
         existing_notes = (order.order_notes or "").strip()

@@ -1,4 +1,6 @@
 import os
+import asyncio
+import logging
 from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -9,6 +11,12 @@ from sqlalchemy import inspect, text
 from backend.app.core.config import settings
 from backend.app.database.session import engine, Base, SessionLocal
 from backend.app.database.seed_data import seed_database_if_empty
+from backend.app.services.daily_orders_excel_service import (
+    save_daily_orders_register_file,
+    seconds_until_next_midnight_ist,
+)
+
+logger = logging.getLogger(__name__)
 
 # Import routers
 from backend.app.routers import auth, products, orders, payments, admin, reviews, contact, delivery
@@ -27,7 +35,7 @@ except ImportError:
 
 
 def ensure_order_delivery_columns():
-    """Safely adds delivery_boy_id / delivery_boy_name to existing SQLite or PostgreSQL orders tables."""
+    """Safely adds delivery_boy_id, delivery_boy_name & upi_utr to existing SQLite or PostgreSQL orders tables."""
     try:
         inspector = inspect(engine)
         if "orders" not in inspector.get_table_names():
@@ -38,8 +46,31 @@ def ensure_order_delivery_columns():
                 conn.execute(text("ALTER TABLE orders ADD COLUMN delivery_boy_id INTEGER"))
             if "delivery_boy_name" not in cols:
                 conn.execute(text("ALTER TABLE orders ADD COLUMN delivery_boy_name VARCHAR(255)"))
+            if "upi_utr" not in cols:
+                conn.execute(text("ALTER TABLE orders ADD COLUMN upi_utr VARCHAR(100)"))
     except Exception:
         pass
+
+
+async def _midnight_ist_daily_excel_scheduler():
+    """
+    Runs in the background and automatically creates a brand-new daily sheet tab
+    in the Daily Orders Excel workbook every night at 00:00 IST.
+    """
+    while True:
+        try:
+            wait_sec = seconds_until_next_midnight_ist()
+            await asyncio.sleep(wait_sec)
+            db = SessionLocal()
+            try:
+                save_daily_orders_register_file(db)
+            finally:
+                db.close()
+        except asyncio.CancelledError:
+            break
+        except Exception as e:
+            logger.warning(f"Midnight IST Excel register task error: {e}")
+            await asyncio.sleep(60)
 
 
 @asynccontextmanager
@@ -51,15 +82,26 @@ async def lifespan(app: FastAPI):
     Base.metadata.create_all(bind=engine)
     ensure_order_delivery_columns()
     
-    # Seed sample database
+    # Seed sample database & refresh today's IST sheet in Excel register
     db = SessionLocal()
     try:
         seed_database_if_empty(db)
+        try:
+            save_daily_orders_register_file(db)
+        except Exception as e:
+            logger.warning(f"Initial daily orders Excel build skipped: {e}")
     finally:
         db.close()
-        
-    yield
-    # Shutdown logic if any
+
+    midnight_task = asyncio.create_task(_midnight_ist_daily_excel_scheduler())
+    try:
+        yield
+    finally:
+        midnight_task.cancel()
+        try:
+            await midnight_task
+        except asyncio.CancelledError:
+            pass
 
 is_prod = settings.ENVIRONMENT.strip().lower() == "production"
 

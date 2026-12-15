@@ -22,6 +22,11 @@ from backend.app.schemas.models import (
 from backend.app.services.inventory_service import inventory_service
 from backend.app.services.import_export_service import import_export_service, slugify
 from backend.app.services.whatsapp_service import whatsapp_service
+from backend.app.services.daily_orders_excel_service import (
+    build_daily_orders_workbook_bytes,
+    now_ist,
+    save_daily_orders_register_file,
+)
 
 router = APIRouter(prefix="/admin", tags=["Admin Dashboard"])
 
@@ -301,6 +306,10 @@ def update_order_status(
     if update_data.payment_method:
         order.payment_method = update_data.payment_method.strip().lower()
 
+    if update_data.upi_utr is not None:
+        cleaned_utr = update_data.upi_utr.strip()
+        order.upi_utr = cleaned_utr or None
+
     if update_data.delivery_boy_id is not None:
         if update_data.delivery_boy_id == 0:
             order.delivery_boy_id = None
@@ -373,6 +382,33 @@ def bulk_delete_orders(
 
     db.commit()
     return {"deleted_count": len(deleted_ids), "deleted_ids": deleted_ids}
+
+
+@router.get("/orders/export-daily-excel")
+def export_daily_orders_excel(
+    date: Optional[str] = Query(None, description="Optional IST date YYYY-MM-DD; omit for all days (1 sheet per IST day)"),
+    admin: User = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    """
+    Exports an Excel (.xlsx) spreadsheet with a separate sheet for each IST day
+    (auto-rolling over at 00:00 IST), containing Customer Name, Mobile No.,
+    Products Bought, Order Status, Payment Mode, UPI UTR / Ref No., and Totals.
+    """
+    xlsx_bytes = build_daily_orders_workbook_bytes(db, target_date_ist=date)
+    if not date:
+        try:
+            save_daily_orders_register_file(db)
+        except Exception:
+            pass
+
+    stamp = date or now_ist().strftime("%Y-%m-%d")
+    filename = f"chetan_stationers_daily_orders_{stamp}.xlsx"
+    return Response(
+        content=xlsx_bytes,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
 
 
 # ---------------- Delivery Staff Management ----------------

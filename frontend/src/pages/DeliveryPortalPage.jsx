@@ -75,12 +75,13 @@ export default function DeliveryPortalPage() {
     }
   };
 
-  const handleConfirmPaid = async (order, mode = 'upi_qr') => {
+  const handleConfirmPaid = async (order, mode = 'upi_qr', upiUtr = '') => {
     try {
       await deliveryService.updateOrder(order.id, {
         payment_status: 'paid',
         collection_mode: mode,
         order_status: 'delivered',
+        upi_utr: upiUtr || undefined,
       });
       playPaymentReceivedSound();
       setTimeout(() => playOrderDeliveredSound(), 350);
@@ -394,8 +395,8 @@ export default function DeliveryPortalPage() {
       {qrOrder && (
         <UpiQrModal
           order={qrOrder}
-          onConfirmPaid={async (ord, mode) => {
-            await handleConfirmPaid(ord, mode);
+          onConfirmPaid={async (ord, mode, utr) => {
+            await handleConfirmPaid(ord, mode, utr);
           }}
           onClose={() => setQrOrder(null)}
         />

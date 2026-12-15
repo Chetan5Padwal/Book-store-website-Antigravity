@@ -234,6 +234,7 @@ class OrderOut(BaseModel):
     payment_method: str
     razorpay_order_id: Optional[str]
     razorpay_payment_id: Optional[str]
+    upi_utr: Optional[str] = None
     delivery_boy_id: Optional[int] = None
     delivery_boy_name: Optional[str] = None
     
@@ -247,6 +248,7 @@ class OrderStatusUpdate(BaseModel):
     order_status: Optional[str] = None
     payment_status: Optional[str] = None
     payment_method: Optional[str] = None
+    upi_utr: Optional[str] = None
     delivery_boy_id: Optional[int] = None
     notes: Optional[str] = None
 

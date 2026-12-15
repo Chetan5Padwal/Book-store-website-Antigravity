@@ -13,6 +13,7 @@ export default function UpiQrModal({ order, onConfirmPaid, onClose }) {
   const [qrObjectUrl, setQrObjectUrl] = useState(null);
   const [loadingQr, setLoadingQr] = useState(true);
   const [qrError, setQrError] = useState('');
+  const [upiUtr, setUpiUtr] = useState('');
   const [confirming, setConfirming] = useState(false);
 
   const loadLockedQr = async () => {
@@ -60,7 +61,7 @@ export default function UpiQrModal({ order, onConfirmPaid, onClose }) {
     }
     setConfirming(true);
     try {
-      await onConfirmPaid(order, 'upi_qr');
+      await onConfirmPaid(order, 'upi_qr', upiUtr.trim());
       playPaymentReceivedSound();
       onClose();
     } finally {
@@ -141,17 +142,31 @@ export default function UpiQrModal({ order, onConfirmPaid, onClose }) {
             <span>Verified Official Chetan Stationers QR (Amount Locked)</span>
           </div>
 
-          {/* Confirm Collected Button */}
+          {/* Optional UTR / UPI Ref Input + Confirm Collected Button */}
           {order.payment_status !== 'paid' && onConfirmPaid && (
-            <button
-              type="button"
-              onClick={handleMarkPaidClick}
-              disabled={confirming || loadingQr}
-              className="w-full py-3.5 px-4 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm rounded-xl shadow-md transition-all flex items-center justify-center gap-2 disabled:opacity-60"
-            >
-              <CheckCircle2 className="w-4 h-4" />
-              <span>{confirming ? 'Updating...' : 'Payment Received via UPI — Mark Paid'}</span>
-            </button>
+            <div className="space-y-2.5 pt-1">
+              <div className="text-left">
+                <label className="text-[11px] font-bold text-slate-600 block mb-1">
+                  UPI UTR / Ref No. <span className="font-normal text-slate-400">(Optional)</span>
+                </label>
+                <input
+                  type="text"
+                  value={upiUtr}
+                  onChange={(e) => setUpiUtr(e.target.value)}
+                  placeholder="e.g. 435012345678 (from customer receipt)"
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-mono text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:bg-white"
+                />
+              </div>
+              <button
+                type="button"
+                onClick={handleMarkPaidClick}
+                disabled={confirming || loadingQr}
+                className="w-full py-3.5 px-4 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm rounded-xl shadow-md transition-all flex items-center justify-center gap-2 disabled:opacity-60"
+              >
+                <CheckCircle2 className="w-4 h-4" />
+                <span>{confirming ? 'Updating...' : 'Payment Received via UPI — Mark Paid'}</span>
+              </button>
+            </div>
           )}
         </div>
       </div>

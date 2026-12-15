@@ -144,5 +144,36 @@ class RazorpayService:
             logger.error(f"Webhook signature verification error: {e}")
             return False
 
+    def fetch_payment_details(self, razorpay_payment_id: str) -> Optional[Dict[str, Any]]:
+        """
+        Safely fetches payment entity from Razorpay API to read exact payment method
+        (upi/card/netbanking/wallet) and acquirer_data.rrn (12-digit UPI UTR).
+        Never raises into checkout/export flows.
+        """
+        if not razorpay_payment_id or not self.client or self.mode == "simulator":
+            return None
+        try:
+            return self.client.payment.fetch(razorpay_payment_id)
+        except Exception as e:
+            logger.warning(f"Could not fetch Razorpay payment details for {razorpay_payment_id}: {e}")
+            return None
+
+    @staticmethod
+    def extract_upi_utr(payment_entity: Optional[Dict[str, Any]]) -> Optional[str]:
+        """Extracts UPI UTR / RRN number from a Razorpay payment entity."""
+        if not isinstance(payment_entity, dict):
+            return None
+        acquirer = payment_entity.get("acquirer_data") or {}
+        if isinstance(acquirer, dict):
+            for key in ("rrn", "upi_transaction_id", "bank_transaction_id", "auth_code"):
+                val = acquirer.get(key)
+                if val and str(val).strip():
+                    return str(val).strip()
+        for key in ("rrn", "utr", "upi_utr"):
+            val = payment_entity.get(key)
+            if val and str(val).strip():
+                return str(val).strip()
+        return None
+
 
 razorpay_service = RazorpayService()

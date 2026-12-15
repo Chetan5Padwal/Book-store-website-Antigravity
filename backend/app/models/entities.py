@@ -157,6 +157,7 @@ class Order(Base):
     razorpay_order_id = Column(String(100), index=True, nullable=True)
     razorpay_payment_id = Column(String(100), index=True, nullable=True)
     razorpay_signature = Column(String(255), nullable=True)
+    upi_utr = Column(String(100), index=True, nullable=True)
 
     # Assigned Delivery Staff (optional)
     delivery_boy_id = Column(Integer, nullable=True, index=True)

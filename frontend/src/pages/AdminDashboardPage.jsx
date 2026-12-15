@@ -516,9 +516,22 @@ export default function AdminDashboardPage() {
       const res = await adminService.createCoupon(newCoupon);
       setCoupons([...coupons, res.data]);
       setNewCoupon({ code: '', discount_percent: 10, min_order_value: 200, max_discount_amount: 150 });
-      alert(`Coupon ${res.data.code} created!`);
+      showToast('delivered', 'Coupon Created!', `Promo code ${res.data.code} is now active.`);
     } catch (err) {
       alert(err.response?.data?.detail || 'Failed to create coupon.');
+    }
+  };
+
+  const handleDeleteCoupon = async (couponId, code) => {
+    if (!window.confirm(`Delete coupon "${code}"? Customers will no longer be able to apply this code.`)) {
+      return;
+    }
+    try {
+      await adminService.deleteCoupon(couponId);
+      setCoupons((prev) => prev.filter((c) => c.id !== couponId));
+      showToast('order', 'Coupon Deleted', `Promo code ${code} has been removed.`);
+    } catch (err) {
+      alert(err.response?.data?.detail || 'Failed to delete coupon.');
     }
   };
 
@@ -1276,19 +1289,35 @@ export default function AdminDashboardPage() {
             </form>
 
             {/* Active Coupons List */}
-            <div className="divide-y divide-slate-100 text-xs">
-              {coupons.map((c) => (
-                <div key={c.id} className="py-3 flex items-center justify-between">
-                  <div className="flex items-center gap-3">
-                    <span className="font-mono font-bold text-sm text-stationer-navy bg-slate-100 px-3 py-1 rounded-lg">
-                      {c.code}
-                    </span>
-                    <span className="text-slate-600 font-semibold">{c.discount_percent}% Discount</span>
+            {coupons.length === 0 ? (
+              <div className="p-8 text-center rounded-2xl border border-dashed border-slate-300 text-xs text-slate-500">
+                No active coupons right now. Use the form above to create one.
+              </div>
+            ) : (
+              <div className="divide-y divide-slate-100 text-xs">
+                {coupons.map((c) => (
+                  <div key={c.id} className="py-3 flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex items-center gap-3">
+                      <span className="font-mono font-bold text-sm text-stationer-navy bg-slate-100 px-3 py-1 rounded-lg">
+                        {c.code}
+                      </span>
+                      <span className="text-slate-600 font-semibold">{c.discount_percent}% Discount</span>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <span className="text-slate-400">Min Order: ₹{c.min_order_value} • Max: ₹{c.max_discount_amount}</span>
+                      <button
+                        onClick={() => handleDeleteCoupon(c.id, c.code)}
+                        className="px-2.5 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-lg font-bold flex items-center gap-1 transition-colors"
+                        title={`Delete coupon ${c.code}`}
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>Delete</span>
+                      </button>
+                    </div>
                   </div>
-                  <span className="text-slate-400">Min Order: ₹{c.min_order_value} • Max: ₹{c.max_discount_amount}</span>
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+            )}
           </div>
         </div>
       )}

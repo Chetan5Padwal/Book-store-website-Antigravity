@@ -521,3 +521,20 @@ def create_coupon(
     db.commit()
     db.refresh(new_coupon)
     return new_coupon
+
+
+@router.delete("/coupons/{coupon_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_coupon(
+    coupon_id: int,
+    admin: User = Depends(get_current_admin),
+    db: Session = Depends(get_db)
+):
+    """
+    Permanently deletes a discount coupon from the store.
+    """
+    coupon = db.query(Coupon).filter(Coupon.id == coupon_id).first()
+    if not coupon:
+        raise HTTPException(status_code=404, detail="Coupon not found.")
+    db.delete(coupon)
+    db.commit()
+    return None

@@ -91,6 +91,7 @@ export const adminService = {
   }),
   getCoupons: () => api.get('/admin/coupons'),
   createCoupon: (data) => api.post('/admin/coupons', data),
+  deleteCoupon: (id) => api.delete(`/admin/coupons/${id}`),
   getDeliveryBoys: () => api.get('/admin/delivery-boys'),
   createDeliveryBoy: (data) => api.post('/admin/delivery-boys', data),
   removeDeliveryBoy: (id) => api.delete(`/admin/delivery-boys/${id}`),

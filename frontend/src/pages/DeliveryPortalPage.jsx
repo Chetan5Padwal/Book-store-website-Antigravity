@@ -75,14 +75,16 @@ export default function DeliveryPortalPage() {
     }
   };
 
-  const handleConfirmPaid = async (order, mode = 'cash') => {
+  const handleConfirmPaid = async (order, mode = 'upi_qr') => {
     try {
-      const res = await deliveryService.updateOrder(order.id, {
+      await deliveryService.updateOrder(order.id, {
         payment_status: 'paid',
         collection_mode: mode,
+        order_status: 'delivered',
       });
-      setOrders((prev) => prev.map((o) => (o.id === order.id ? res.data : o)));
       playPaymentReceivedSound();
+      setTimeout(() => playOrderDeliveredSound(), 350);
+      fetchOrders(false);
     } catch (err) {
       alert(err.response?.data?.detail || 'Failed to update payment.');
     }
@@ -263,7 +265,13 @@ export default function DeliveryPortalPage() {
                         isPaid ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-700'
                       }`}
                     >
-                      {isPaid ? 'PAID ONLINE' : 'COLLECT ON DELIVERY'}
+                      {isPaid
+                        ? order.payment_method === 'upi_qr'
+                          ? 'PAID (UPI QR)'
+                          : order.payment_method === 'cash'
+                          ? 'PAID (CASH)'
+                          : 'PAID ONLINE'
+                        : 'COLLECT ON DELIVERY'}
                     </span>
                   </div>
                 </div>

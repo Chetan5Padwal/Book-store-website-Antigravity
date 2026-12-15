@@ -3,7 +3,7 @@ import shutil
 import uuid
 import datetime
 from typing import List, Optional, Dict, Any
-from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form, Query, Response, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, UploadFile, File, Form, Query, Response, status
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 from sqlalchemy import func, desc
@@ -21,6 +21,7 @@ from backend.app.schemas.models import (
 )
 from backend.app.services.inventory_service import inventory_service
 from backend.app.services.import_export_service import import_export_service, slugify
+from backend.app.services.whatsapp_service import whatsapp_service
 
 router = APIRouter(prefix="/admin", tags=["Admin Dashboard"])
 
@@ -255,6 +256,7 @@ def get_all_orders(
 def update_order_status(
     order_id: str,
     update_data: OrderStatusUpdate,
+    background_tasks: BackgroundTasks,
     admin: User = Depends(get_current_admin),
     db: Session = Depends(get_db)
 ):
@@ -277,6 +279,9 @@ def update_order_status(
     if update_data.payment_status:
         order.payment_status = update_data.payment_status
 
+    if update_data.payment_method:
+        order.payment_method = update_data.payment_method.strip().lower()
+
     if update_data.delivery_boy_id is not None:
         if update_data.delivery_boy_id == 0:
             order.delivery_boy_id = None
@@ -293,6 +298,10 @@ def update_order_status(
 
     db.commit()
     db.refresh(order)
+
+    if update_data.order_status == "delivered" and background_tasks is not None and whatsapp_service.is_configured():
+        background_tasks.add_task(whatsapp_service.send_order_confirmation, order)
+
     return order
 
 @router.delete("/orders/{order_id}", status_code=status.HTTP_204_NO_CONTENT)

@@ -75,7 +75,18 @@ export default function AdminDashboardPage() {
   // Sound & Live Alert State
   const [soundOn, setSoundOn] = useState(() => isSoundEnabled());
   const [liveAlert, setLiveAlert] = useState(null);
+  const [livePopup, setLivePopup] = useState(null);
   const orderSnapRef = useRef(null);
+
+  const formatPaymentMode = (method) => {
+    const m = (method || '').toLowerCase();
+    if (m === 'upi_qr' || m === 'doorstep_upi_qr' || m === 'upi') return 'UPI QR';
+    if (m === 'cash' || m === 'cash_on_delivery') return 'Cash';
+    if (m === 'razorpay') return 'Online (Razorpay)';
+    if (m === 'cod') return 'COD';
+    if (m === 'store_pay') return 'Pay at Shop';
+    return method || 'Cash';
+  };
 
   // Inventory Tab State
   const [lowStockItems, setLowStockItems] = useState([]);
@@ -105,7 +116,7 @@ export default function AdminDashboardPage() {
     loadAllData();
   }, [isAdmin]);
 
-  // Live background polling every 20s for new orders & incoming payments (with sound alert)
+  // Live background polling every 8s for delivery boy payments (Cash/UPI), deliveries & new orders
   useEffect(() => {
     if (!isAdmin) return;
     const pollOrders = async () => {
@@ -115,31 +126,87 @@ export default function AdminDashboardPage() {
         const prevSnap = orderSnapRef.current;
 
         if (prevSnap) {
-          const newOrder = latest.find((o) => !(o.id in prevSnap));
           const newlyPaid = latest.find(
-            (o) => o.id in prevSnap && prevSnap[o.id] !== 'paid' && o.payment_status === 'paid'
+            (o) =>
+              o.id in prevSnap &&
+              prevSnap[o.id].payment_status !== 'paid' &&
+              o.payment_status === 'paid'
           );
+          const newlyDelivered = latest.find(
+            (o) =>
+              o.id in prevSnap &&
+              prevSnap[o.id].order_status !== 'delivered' &&
+              o.order_status === 'delivered'
+          );
+          const newOrder = latest.find((o) => !(o.id in prevSnap));
 
           if (newlyPaid) {
+            const modeLabel = formatPaymentMode(newlyPaid.payment_method);
+            const alsoDelivered = newlyPaid.order_status === 'delivered';
             playPaymentReceivedSound();
+            if (alsoDelivered) {
+              setTimeout(() => playOrderDeliveredSound(), 380);
+            }
+            setLivePopup({
+              type: 'payment',
+              title: alsoDelivered
+                ? `Payment Received (${modeLabel}) & Delivered!`
+                : `Payment Received via ${modeLabel}!`,
+              subtitle: newlyPaid.delivery_boy_name
+                ? `Collected by Delivery Boy: ${newlyPaid.delivery_boy_name}`
+                : 'Payment received and auto-updated on Admin Dashboard',
+              order: newlyPaid,
+              modeLabel,
+            });
             setLiveAlert({
               type: 'payment',
-              title: 'Payment Received!',
-              message: `Order ${newlyPaid.id} (${newlyPaid.customer_name}) — ₹${Number(newlyPaid.total_amount).toFixed(2)} paid!`,
+              title: `Payment Received (${modeLabel})!`,
+              message: `Order ${newlyPaid.id} (${newlyPaid.customer_name}) — ₹${Number(newlyPaid.total_amount).toFixed(2)} paid via ${modeLabel}${alsoDelivered ? ' & auto-marked Delivered' : ''}.`,
             });
+            adminService.getAnalytics().then((a) => setAnalytics(a.data)).catch(() => {});
+          } else if (newlyDelivered) {
+            const modeLabel = formatPaymentMode(newlyDelivered.payment_method);
+            playOrderDeliveredSound();
+            setLivePopup({
+              type: 'delivered',
+              title: 'Order Delivered!',
+              subtitle: newlyDelivered.delivery_boy_name
+                ? `Delivered by: ${newlyDelivered.delivery_boy_name}`
+                : 'Order status auto-updated to Delivered',
+              order: newlyDelivered,
+              modeLabel,
+            });
+            setLiveAlert({
+              type: 'delivered',
+              title: 'Order Delivered!',
+              message: `Order ${newlyDelivered.id} (${newlyDelivered.customer_name}) marked Delivered.`,
+            });
+            adminService.getAnalytics().then((a) => setAnalytics(a.data)).catch(() => {});
           } else if (newOrder) {
             playNewOrderSound();
+            setLivePopup({
+              type: 'order',
+              title: 'New Order Received!',
+              subtitle: `${newOrder.fulfilment_type === 'pickup' ? 'Store Pickup' : 'Home Delivery'} • ${newOrder.customer_name}`,
+              order: newOrder,
+              modeLabel: formatPaymentMode(newOrder.payment_method),
+            });
             setLiveAlert({
               type: 'order',
               title: 'New Order Received!',
               message: `Order ${newOrder.id} from ${newOrder.customer_name} — ₹${Number(newOrder.total_amount).toFixed(2)} (${newOrder.fulfilment_type})`,
             });
+            adminService.getAnalytics().then((a) => setAnalytics(a.data)).catch(() => {});
           }
         }
 
         const nextSnap = {};
         latest.forEach((o) => {
-          nextSnap[o.id] = o.payment_status;
+          nextSnap[o.id] = {
+            payment_status: o.payment_status,
+            order_status: o.order_status,
+            payment_method: o.payment_method,
+          };
         });
         orderSnapRef.current = nextSnap;
         setOrders(latest);
@@ -148,12 +215,12 @@ export default function AdminDashboardPage() {
       }
     };
 
-    const timer = setInterval(pollOrders, 20000);
+    const timer = setInterval(pollOrders, 8000);
     return () => clearInterval(timer);
   }, [isAdmin]);
 
-  const showToast = (type, title, message) => {
-    setLiveAlert({ type, title, message });
+  const showToast = (type, title, message, waUrl = null) => {
+    setLiveAlert({ type, title, message, waUrl });
   };
 
   const handleToggleSound = () => {
@@ -181,7 +248,11 @@ export default function AdminDashboardPage() {
       const fetchedOrders = ordRes.data || [];
       const snap = {};
       fetchedOrders.forEach((o) => {
-        snap[o.id] = o.payment_status;
+        snap[o.id] = {
+          payment_status: o.payment_status,
+          order_status: o.order_status,
+          payment_method: o.payment_method,
+        };
       });
       orderSnapRef.current = snap;
 
@@ -312,7 +383,15 @@ export default function AdminDashboardPage() {
   const handleUpdateOrderStatus = async (orderId, newStatus) => {
     try {
       const res = await adminService.updateOrderStatus(orderId, { order_status: newStatus });
-      setOrders((prev) => prev.map((o) => (o.id === orderId ? res.data : o)));
+      const updated = res.data;
+      setOrders((prev) => prev.map((o) => (o.id === orderId ? updated : o)));
+      if (orderSnapRef.current) {
+        orderSnapRef.current[orderId] = {
+          payment_status: updated.payment_status,
+          order_status: updated.order_status,
+          payment_method: updated.payment_method,
+        };
+      }
       if (newStatus === 'delivered') {
         playOrderDeliveredSound();
         showToast('delivered', 'Order Delivered!', `Order ${orderId} has been marked as DELIVERED.`);
@@ -324,15 +403,56 @@ export default function AdminDashboardPage() {
     }
   };
 
-  const handleMarkOrderPaid = async (orderId) => {
+  const handleManualDeliveredAndWhatsApp = async (order) => {
+    const deliveredSnapshot = { ...order, order_status: 'delivered' };
+    const waUrl = getDeliveredWhatsAppUrl(deliveredSnapshot);
+    // Open WhatsApp immediately inside user click gesture so browser never blocks popup
+    if (waUrl) {
+      window.open(waUrl, '_blank', 'noopener,noreferrer');
+    }
     try {
-      const res = await adminService.updateOrderStatus(orderId, { payment_status: 'paid' });
-      setOrders((prev) => prev.map((o) => (o.id === orderId ? res.data : o)));
+      const res = await adminService.updateOrderStatus(order.id, { order_status: 'delivered' });
+      const updated = res.data;
+      setOrders((prev) => prev.map((o) => (o.id === order.id ? updated : o)));
       if (orderSnapRef.current) {
-        orderSnapRef.current[orderId] = 'paid';
+        orderSnapRef.current[order.id] = {
+          payment_status: updated.payment_status,
+          order_status: updated.order_status,
+          payment_method: updated.payment_method,
+        };
+      }
+      playOrderDeliveredSound();
+      showToast(
+        'delivered',
+        'Order Marked Delivered & WhatsApp Opened!',
+        `Confirmation message for ${order.customer_name} (${order.customer_phone}) is ready to send on WhatsApp.`,
+        getDeliveredWhatsAppUrl(updated)
+      );
+    } catch (err) {
+      alert(err.response?.data?.detail || 'Failed to mark order as delivered.');
+    }
+  };
+
+  const handleMarkOrderPaid = async (orderId, paymentMethod = null) => {
+    try {
+      const payload = { payment_status: 'paid' };
+      if (paymentMethod) payload.payment_method = paymentMethod;
+      const res = await adminService.updateOrderStatus(orderId, payload);
+      const updated = res.data;
+      setOrders((prev) => prev.map((o) => (o.id === orderId ? updated : o)));
+      if (orderSnapRef.current) {
+        orderSnapRef.current[orderId] = {
+          payment_status: updated.payment_status,
+          order_status: updated.order_status,
+          payment_method: updated.payment_method,
+        };
       }
       playPaymentReceivedSound();
-      showToast('payment', 'Payment Received!', `Order ${orderId} marked as PAID.`);
+      showToast(
+        'payment',
+        'Payment Received!',
+        `Order ${orderId} marked as PAID (${formatPaymentMode(updated.payment_method)}).`
+      );
     } catch (err) {
       alert(err.response?.data?.detail || 'Failed to mark order as paid.');
     }
@@ -421,22 +541,49 @@ export default function AdminDashboardPage() {
       .join('\n');
     const payLabel =
       order.payment_status === 'paid'
-        ? `PAID (${order.payment_method === 'razorpay' ? 'Online Razorpay' : order.payment_method})`
-        : `Pending (${order.payment_method === 'cod' ? 'Pay on Delivery' : order.payment_method === 'store_pay' ? 'Pay at Shop' : order.payment_method})`;
+        ? `PAID (${formatPaymentMode(order.payment_method)})`
+        : `Pending (${formatPaymentMode(order.payment_method)})`;
     const fulfilmentLine =
       order.fulfilment_type === 'pickup'
         ? 'Store Pickup: Chetan Stationers, F-1, Shrirang Vihar, Talegaon Dabhade'
         : `Home Delivery: ${order.delivery_address || ''}, ${order.city || 'Talegaon Dabhade'}`;
     const msg =
       `Namaste ${order.customer_name},\n` +
-      `Thank you for ordering from *Chetan Stationers, Talegaon*!\n\n` +
+      `Thank you for ordering from *Chetan Stationers, Talegaon Dabhade*!\n\n` +
       `*Order ID:* ${order.id}\n` +
       `*Status:* ${order.order_status.toUpperCase()}\n` +
       `*Payment:* ${payLabel}\n\n` +
       `*Order Items:*\n${itemsText}\n\n` +
-      `*Total Amount:* ₹${Number(order.total_amount).toFixed(2)}\n` +
+      `*Total Cost:* ₹${Number(order.total_amount).toFixed(2)}\n` +
       `${fulfilmentLine}\n\n` +
       `Track your order: ${window.location.origin}/orders?track=${order.id}`;
+    return `https://wa.me/${waPhone}?text=${encodeURIComponent(msg)}`;
+  };
+
+  const getDeliveredWhatsAppUrl = (order) => {
+    const digits = (order.customer_phone || '').replace(/\D/g, '');
+    if (!digits) return '';
+    const waPhone =
+      digits.length === 10
+        ? `91${digits}`
+        : digits.length === 11 && digits.startsWith('0')
+        ? `91${digits.slice(1)}`
+        : digits;
+    const itemsText = (order.items || [])
+      .map((it, i) => `${i + 1}. ${it.product_title} ×${it.quantity} — ₹${Number(it.total_price).toFixed(0)}`)
+      .join('\n');
+    const payLabel =
+      order.payment_status === 'paid'
+        ? `PAID via ${formatPaymentMode(order.payment_method)}`
+        : `Pending (${formatPaymentMode(order.payment_method)})`;
+    const msg =
+      `Namaste ${order.customer_name},\n` +
+      `Your order from *Chetan Stationers, Talegaon Dabhade* has been *DELIVERED*! ✅\n\n` +
+      `*Order ID:* ${order.id}\n` +
+      `*Payment:* ${payLabel}\n\n` +
+      `*Order Items:*\n${itemsText || 'Books & Stationery Order'}\n\n` +
+      `*Total Cost:* ₹${Number(order.total_amount).toFixed(2)}\n\n` +
+      `Thank you for shopping with *Chetan Stationers*! Visit us again at F-1, Shrirang Vihar, Talegaon Dabhade. 🙏`;
     return `https://wa.me/${waPhone}?text=${encodeURIComponent(msg)}`;
   };
 
@@ -606,7 +753,7 @@ export default function AdminDashboardPage() {
       {/* Live Sound & Action Notification Toast Banner */}
       {liveAlert && (
         <div
-          className={`flex items-center justify-between gap-3 px-4 py-3 rounded-2xl border shadow-sm text-xs sm:text-sm ${
+          className={`flex flex-wrap items-center justify-between gap-3 px-4 py-3 rounded-2xl border shadow-sm text-xs sm:text-sm ${
             liveAlert.type === 'payment' || liveAlert.type === 'delivered'
               ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
               : 'bg-amber-50 border-amber-200 text-amber-900'
@@ -619,13 +766,26 @@ export default function AdminDashboardPage() {
               <span>{liveAlert.message}</span>
             </div>
           </div>
-          <button
-            onClick={() => setLiveAlert(null)}
-            className="p-1 rounded-lg hover:bg-black/5 shrink-0"
-            aria-label="Dismiss notification"
-          >
-            <X className="w-4 h-4" />
-          </button>
+          <div className="flex items-center gap-2">
+            {liveAlert.waUrl && (
+              <a
+                href={liveAlert.waUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="px-3 py-1.5 rounded-xl bg-[#25D366] hover:bg-[#1ebe5d] text-white font-bold text-xs flex items-center gap-1"
+              >
+                <MessageCircle className="w-3.5 h-3.5" />
+                <span>Open WhatsApp</span>
+              </a>
+            )}
+            <button
+              onClick={() => setLiveAlert(null)}
+              className="p-1 rounded-lg hover:bg-black/5 shrink-0"
+              aria-label="Dismiss notification"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
         </div>
       )}
 
@@ -996,7 +1156,7 @@ export default function AdminDashboardPage() {
                         <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase ${
                           order.payment_status === 'paid' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'
                         }`}>
-                          Payment: {order.payment_status} ({order.payment_method})
+                          Payment: {order.payment_status} ({formatPaymentMode(order.payment_method)})
                         </span>
                         <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase ${
                           order.order_status === 'delivered'
@@ -1085,10 +1245,12 @@ export default function AdminDashboardPage() {
                         Dispatch / Ready
                       </button>
                       <button
-                        onClick={() => handleUpdateOrderStatus(order.id, 'delivered')}
-                        className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-bold"
+                        onClick={() => handleManualDeliveredAndWhatsApp(order)}
+                        className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-bold flex items-center gap-1"
+                        title="Manually mark Delivered & send WhatsApp confirmation with order items and total cost to customer"
                       >
-                        Delivered
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                        <span>Delivered + WhatsApp</span>
                       </button>
                       {order.payment_status !== 'paid' && (
                         <>
@@ -1776,9 +1938,131 @@ export default function AdminDashboardPage() {
           order={qrOrder}
           onClose={() => setQrOrder(null)}
           onConfirmPaid={async (ord) => {
-            await handleMarkOrderPaid(ord.id);
+            await handleMarkOrderPaid(ord.id, 'upi_qr');
           }}
         />
+      )}
+
+      {/* Live Sound Alert Popup Modal (Delivery Boy Payment / Delivery / New Order) */}
+      {livePopup && livePopup.order && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/65 backdrop-blur-sm">
+          <div className="bg-white rounded-3xl max-w-md w-full overflow-hidden shadow-2xl border border-slate-200 animate-in fade-in zoom-in duration-200">
+            <div
+              className={`px-6 py-5 text-white flex items-start justify-between gap-3 ${
+                livePopup.type === 'payment' || livePopup.type === 'delivered'
+                  ? 'bg-gradient-to-r from-emerald-600 to-teal-700'
+                  : 'bg-gradient-to-r from-stationer-navy to-slate-800'
+              }`}
+            >
+              <div className="flex items-start gap-3">
+                <div className="w-11 h-11 rounded-2xl bg-white/20 flex items-center justify-center shrink-0">
+                  <Bell className="w-6 h-6 text-white" />
+                </div>
+                <div>
+                  <h3 className="font-serif font-black text-lg leading-tight">{livePopup.title}</h3>
+                  <p className="text-xs text-white/90 mt-1">{livePopup.subtitle}</p>
+                </div>
+              </div>
+              <button
+                onClick={() => setLivePopup(null)}
+                className="p-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-white"
+                aria-label="Close popup"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-6 space-y-4 text-xs">
+              {/* Amount & Auto-Updated Status Strip */}
+              <div className="flex items-center justify-between p-4 rounded-2xl bg-slate-50 border border-slate-200">
+                <div>
+                  <p className="text-[10px] font-bold uppercase text-slate-400">Amount</p>
+                  <p className="text-2xl font-serif font-black text-slate-900">
+                    ₹{Number(livePopup.order.total_amount).toFixed(2)}
+                  </p>
+                </div>
+                <div className="text-right space-y-1">
+                  <span
+                    className={`inline-block px-2.5 py-1 rounded-full text-[10px] font-bold uppercase ${
+                      livePopup.order.payment_status === 'paid'
+                        ? 'bg-emerald-100 text-emerald-800'
+                        : 'bg-amber-100 text-amber-800'
+                    }`}
+                  >
+                    {livePopup.order.payment_status === 'paid'
+                      ? `PAID • ${livePopup.modeLabel}`
+                      : `PENDING • ${livePopup.modeLabel}`}
+                  </span>
+                  <div>
+                    <span className="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase bg-stationer-navy text-white">
+                      Status: {livePopup.order.order_status}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Customer & Order Info */}
+              <div className="space-y-1">
+                <p className="font-mono font-bold text-stationer-navy text-sm">{livePopup.order.id}</p>
+                <p className="font-bold text-slate-900">
+                  {livePopup.order.customer_name} • {livePopup.order.customer_phone}
+                </p>
+                {livePopup.order.delivery_boy_name && (
+                  <p className="text-emerald-700 font-semibold flex items-center gap-1">
+                    <Truck className="w-3.5 h-3.5" />
+                    Delivery Boy: {livePopup.order.delivery_boy_name}
+                  </p>
+                )}
+              </div>
+
+              {/* Items Summary */}
+              {livePopup.order.items?.length > 0 && (
+                <div className="bg-slate-50 rounded-xl p-3 border border-slate-100 space-y-1 max-h-32 overflow-y-auto">
+                  {livePopup.order.items.map((it, idx) => (
+                    <div key={it.id || idx} className="flex justify-between gap-2 text-slate-700">
+                      <span className="truncate">
+                        {idx + 1}. {it.product_title} ×{it.quantity}
+                      </span>
+                      <span className="font-bold shrink-0">₹{Number(it.total_price).toFixed(0)}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {/* Quick Actions inside Popup */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+                <a
+                  href={getDeliveredWhatsAppUrl(livePopup.order)}
+                  target="_blank"
+                  rel="noreferrer"
+                  onClick={() => setLivePopup(null)}
+                  className="py-2.5 px-3 bg-[#25D366] hover:bg-[#1ebe5d] text-white font-bold rounded-xl flex items-center justify-center gap-1.5 shadow-sm"
+                >
+                  <MessageCircle className="w-4 h-4" />
+                  <span>WhatsApp Customer</span>
+                </a>
+                <button
+                  onClick={() => {
+                    const ord = livePopup.order;
+                    setLivePopup(null);
+                    setInvoiceOrder(ord);
+                  }}
+                  className="py-2.5 px-3 bg-stationer-navy hover:bg-slate-800 text-white font-bold rounded-xl flex items-center justify-center gap-1.5"
+                >
+                  <Printer className="w-4 h-4" />
+                  <span>Print GST Bill</span>
+                </button>
+              </div>
+
+              <button
+                onClick={() => setLivePopup(null)}
+                className="w-full py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl transition-colors"
+              >
+                OK, Got It
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
     </div>

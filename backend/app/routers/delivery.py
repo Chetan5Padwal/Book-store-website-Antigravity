@@ -78,7 +78,12 @@ def update_delivery_order(
 
     if payload.payment_status == "paid" and order.payment_status != "paid":
         order.payment_status = "paid"
-        mode_label = "doorstep_upi_qr" if payload.collection_mode == "upi_qr" else "cash_on_delivery"
+        is_upi = (payload.collection_mode or "").strip().lower() in ("upi", "upi_qr", "qr")
+        order.payment_method = "upi_qr" if is_upi else "cash"
+        # Auto-mark delivered when delivery boy collects payment at doorstep
+        if not payload.order_status:
+            order.order_status = "delivered"
+        mode_label = "doorstep_upi_qr" if is_upi else "cash_on_delivery"
         db.add(
             Payment(
                 order_id=order.id,

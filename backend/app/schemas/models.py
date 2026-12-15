@@ -246,6 +246,7 @@ class OrderOut(BaseModel):
 class OrderStatusUpdate(BaseModel):
     order_status: Optional[str] = None
     payment_status: Optional[str] = None
+    payment_method: Optional[str] = None
     delivery_boy_id: Optional[int] = None
     notes: Optional[str] = None
 

@@ -93,7 +93,7 @@ export default function AdminDashboardPage() {
     code: '',
     discount_percent: 10,
     min_order_value: 200,
-    max_discount_amount: 150,
+    max_discount_amount: 0,
   });
 
   // Categories list for select
@@ -515,7 +515,7 @@ export default function AdminDashboardPage() {
     try {
       const res = await adminService.createCoupon(newCoupon);
       setCoupons([...coupons, res.data]);
-      setNewCoupon({ code: '', discount_percent: 10, min_order_value: 200, max_discount_amount: 150 });
+      setNewCoupon({ code: '', discount_percent: 10, min_order_value: 200, max_discount_amount: 0 });
       showToast('delivered', 'Coupon Created!', `Promo code ${res.data.code} is now active.`);
     } catch (err) {
       alert(err.response?.data?.detail || 'Failed to create coupon.');
@@ -1304,7 +1304,7 @@ export default function AdminDashboardPage() {
                       <span className="text-slate-600 font-semibold">{c.discount_percent}% Discount</span>
                     </div>
                     <div className="flex items-center gap-3">
-                      <span className="text-slate-400">Min Order: ₹{c.min_order_value} • Max: ₹{c.max_discount_amount}</span>
+                      <span className="text-slate-500 font-medium">Min Order: ₹{c.min_order_value}</span>
                       <button
                         onClick={() => handleDeleteCoupon(c.id, c.code)}
                         className="px-2.5 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-lg font-bold flex items-center gap-1 transition-colors"

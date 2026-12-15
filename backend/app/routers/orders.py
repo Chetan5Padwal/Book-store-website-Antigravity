@@ -60,7 +60,11 @@ def apply_coupon(payload: CouponApplyRequest, db: Session = Depends(get_db)):
         )
 
     calculated_discount = (subtotal * coupon.discount_percent) / 100.0
-    discount_amount = min(calculated_discount, coupon.max_discount_amount)
+    discount_amount = (
+        min(calculated_discount, coupon.max_discount_amount)
+        if coupon.max_discount_amount and coupon.max_discount_amount > 0
+        else calculated_discount
+    )
     final_amount = max(0.0, subtotal - discount_amount)
 
     return CouponApplyResponse(
@@ -128,7 +132,12 @@ def create_order(
         coupon = db.query(Coupon).filter(Coupon.code == c_code, Coupon.is_active == True).first()
         if coupon and subtotal >= coupon.min_order_value:
             calc = (subtotal * coupon.discount_percent) / 100.0
-            discount_amount = round(min(calc, coupon.max_discount_amount), 2)
+            capped = (
+                min(calc, coupon.max_discount_amount)
+                if coupon.max_discount_amount and coupon.max_discount_amount > 0
+                else calc
+            )
+            discount_amount = round(capped, 2)
             applied_coupon_code = coupon.code
 
     # 4. Calculate delivery charge

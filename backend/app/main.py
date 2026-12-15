@@ -2,6 +2,7 @@ import os
 from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import HTMLResponse, Response
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import inspect, text
 
@@ -11,6 +12,18 @@ from backend.app.database.seed_data import seed_database_if_empty
 
 # Import routers
 from backend.app.routers import auth, products, orders, payments, admin, reviews, contact, delivery
+
+# Optional agency subscription guard (installed on production EC2 server)
+try:
+    from backend.app.core.subscription_guard import (
+        SubscriptionGuardMiddleware,
+        get_subscription_state,
+        render_suspended_html,
+    )
+except ImportError:
+    SubscriptionGuardMiddleware = None
+    get_subscription_state = None
+    render_suspended_html = None
 
 
 def ensure_order_delivery_columns():
@@ -73,6 +86,9 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+if SubscriptionGuardMiddleware is not None:
+    app.add_middleware(SubscriptionGuardMiddleware)
+
 # Ensure upload directory exists and mount static folder
 os.makedirs(settings.UPLOAD_DIR, exist_ok=True)
 app.mount("/uploads", StaticFiles(directory=settings.UPLOAD_DIR), name="uploads")
@@ -100,3 +116,33 @@ def root():
 @app.get("/api/health")
 def health_check():
     return {"status": "healthy", "service": "Chetan Stationers Backend API"}
+
+
+@app.get("/api/subscription-status")
+def subscription_status():
+    if get_subscription_state is None:
+        return {"status": "active", "overdue_days": 0, "warning_message": ""}
+    st = get_subscription_state()
+    return {
+        "status": st.get("status", "active"),
+        "overdue_days": st.get("overdue_days", 0),
+        "warning_message": st.get("warning_message", ""),
+    }
+
+
+@app.api_route(
+    "/api/internal/caddy-gate",
+    methods=["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    include_in_schema=False,
+)
+def caddy_gate():
+    if get_subscription_state is not None:
+        st = get_subscription_state()
+        if st.get("status") == "suspended":
+            html_body = (
+                render_suspended_html(st.get("suspended_message", ""))
+                if render_suspended_html
+                else "Service Temporarily Unavailable"
+            )
+            return HTMLResponse(content=html_body, status_code=503)
+    return Response(status_code=200)

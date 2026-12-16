@@ -398,9 +398,6 @@ export default function DeliveryPortalPage() {
           onConfirmPaid={async (ord, mode, utr) => {
             await handleConfirmPaid(ord, mode, utr);
           }}
-          onPaymentAutoConfirmed={() => {
-            fetchOrders(false);
-          }}
           onClose={() => setQrOrder(null)}
         />
       )}

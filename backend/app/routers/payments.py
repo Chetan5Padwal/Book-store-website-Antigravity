@@ -244,6 +244,47 @@ async def razorpay_webhook(
                     background_tasks.add_task(whatsapp_service.send_order_confirmation, order)
                     logger.info(f"Order {order.id} marked as paid via Razorpay webhook ({event}).")
 
+        elif event == "qr_code.credited":
+            qr_entity = payload.get("qr_code", {}).get("entity", {})
+            payment_entity = payload.get("payment", {}).get("entity", {})
+            qr_id = qr_entity.get("id")
+            notes_order_id = (qr_entity.get("notes") or {}).get("order_id")
+            rzp_payment_id = payment_entity.get("id")
+            extracted_utr = razorpay_service.extract_upi_utr(payment_entity)
+
+            order = None
+            if qr_id:
+                order = db.query(Order).filter(Order.upi_qr_id == qr_id).first()
+            if not order and notes_order_id:
+                order = db.query(Order).filter(Order.id == notes_order_id).first()
+
+            if order and order.payment_status != "paid":
+                order.payment_status = "paid"
+                order.payment_method = "upi_qr"
+                order.order_status = "delivered"
+                if rzp_payment_id:
+                    order.razorpay_payment_id = rzp_payment_id
+                if extracted_utr:
+                    order.upi_utr = extracted_utr
+
+                existing_payment = (
+                    db.query(Payment).filter(Payment.razorpay_payment_id == rzp_payment_id).first()
+                    if rzp_payment_id
+                    else None
+                )
+                if not existing_payment:
+                    db.add(Payment(
+                        order_id=order.id,
+                        payment_method="doorstep_upi_qr",
+                        razorpay_payment_id=rzp_payment_id,
+                        amount=order.total_amount,
+                        currency="INR",
+                        status="captured",
+                        raw_response=json.dumps(payment_entity)
+                    ))
+                db.commit()
+                logger.info(f"Order {order.id} auto-marked PAID (UPI QR) & DELIVERED via Razorpay qr_code.credited webhook.")
+
         elif event == "payment.failed":
             payment_entity = payload.get("payment", {}).get("entity", {})
             rzp_order_id = payment_entity.get("order_id")

@@ -1964,6 +1964,9 @@ export default function AdminDashboardPage() {
         <UpiQrModal
           order={qrOrder}
           onClose={() => setQrOrder(null)}
+          onPaymentAutoConfirmed={() => {
+            loadAllData();
+          }}
           onConfirmPaid={async (ord, mode, utr) => {
             await handleMarkOrderPaid(ord.id, mode || 'upi_qr', utr);
           }}

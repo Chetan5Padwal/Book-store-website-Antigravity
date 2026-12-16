@@ -48,6 +48,8 @@ def ensure_order_delivery_columns():
                 conn.execute(text("ALTER TABLE orders ADD COLUMN delivery_boy_name VARCHAR(255)"))
             if "upi_utr" not in cols:
                 conn.execute(text("ALTER TABLE orders ADD COLUMN upi_utr VARCHAR(100)"))
+            if "upi_qr_id" not in cols:
+                conn.execute(text("ALTER TABLE orders ADD COLUMN upi_qr_id VARCHAR(100)"))
     except Exception:
         pass
 
@@ -126,6 +128,7 @@ app.add_middleware(
     allow_credentials=not ("*" in allowed_origins),
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=["X-QR-Mode"],
 )
 
 if SubscriptionGuardMiddleware is not None:

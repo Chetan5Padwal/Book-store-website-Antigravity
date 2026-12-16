@@ -2040,6 +2040,11 @@ export default function AdminDashboardPage() {
                     Delivery Boy: {livePopup.order.delivery_boy_name}
                   </p>
                 )}
+                {livePopup.order.upi_utr && (
+                  <p className="inline-block mt-1 px-2.5 py-1 rounded-lg bg-indigo-50 border border-indigo-200 font-mono font-bold text-indigo-800">
+                    UPI UTR / Ref: {livePopup.order.upi_utr}
+                  </p>
+                )}
               </div>
 
               {/* Items Summary */}

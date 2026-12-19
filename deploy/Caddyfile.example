@@ -1,0 +1,56 @@
+# ==============================================================================
+# Caddy Reverse Proxy Configuration Template (EC2 Multi-Domain Hosting)
+# - Automatic Let's Encrypt TLS certificates & HTTP -> HTTPS redirection
+# - Routes /api/* and /uploads/* strictly to internal backend (:8000)
+# - Routes all other paths to internal React SPA Nginx container (:80)
+# - Zero backend or PostgreSQL ports exposed publicly on the EC2 host
+# ==============================================================================
+
+chetanstationers.in {
+    encode zstd gzip
+
+    header {
+        X-Content-Type-Options "nosniff"
+        X-Frame-Options "SAMEORIGIN"
+        Referrer-Policy "strict-origin-when-cross-origin"
+        Permissions-Policy "geolocation=(), microphone=(), camera=()"
+        -Server
+        # Enable HSTS ONLY after verifying HTTPS works across root & all subdomains:
+        # Strict-Transport-Security "max-age=31536000; includeSubDomains"
+    }
+
+    # Public health check bypass (used by uptime monitors & internal probes)
+    @chetan_health {
+        path /api/health
+    }
+    handle @chetan_health {
+        reverse_proxy chetanstationers_backend:8000 {
+            header_up X-Real-IP {remote_host}
+        }
+    }
+
+    # Optional: Agency Subscription Guard gate (uncomment if using subscription_guard.py)
+    # forward_auth chetanstationers_backend:8000 {
+    #     uri /api/internal/caddy-gate
+    # }
+
+    # Backend API & public product image uploads (NEVER includes private_reports)
+    @chetan_backend {
+        path /api/* /uploads/*
+    }
+    handle @chetan_backend {
+        reverse_proxy chetanstationers_backend:8000 {
+            header_up X-Real-IP {remote_host}
+        }
+    }
+
+    # React SPA frontend
+    handle {
+        reverse_proxy chetanstationers_frontend:80
+    }
+}
+
+# Canonical www -> apex HTTPS redirect
+www.chetanstationers.in {
+    redir https://chetanstationers.in{uri} permanent
+}

@@ -513,11 +513,23 @@ def build_daily_orders_workbook_bytes(
 
 
 def save_daily_orders_register_file(db: Session) -> str:
-    """Writes the multi-sheet daily orders Excel workbook into UPLOAD_DIR."""
-    os.makedirs(settings.UPLOAD_DIR, exist_ok=True)
-    out_path = os.path.join(settings.UPLOAD_DIR, REGISTER_FILENAME)
+    """
+    Writes the multi-sheet daily orders Excel workbook strictly into PRIVATE_DATA_DIR
+    (never inside public UPLOAD_DIR) so customer PII is never exposed over /uploads.
+    Also removes any legacy register file from UPLOAD_DIR if present.
+    """
+    legacy_public_path = os.path.join(settings.UPLOAD_DIR, REGISTER_FILENAME)
+    if os.path.exists(legacy_public_path):
+        try:
+            os.remove(legacy_public_path)
+            logger.info(f"Removed legacy public Excel file from {legacy_public_path}")
+        except Exception:
+            pass
+
+    os.makedirs(settings.PRIVATE_DATA_DIR, exist_ok=True)
+    out_path = os.path.join(settings.PRIVATE_DATA_DIR, REGISTER_FILENAME)
     xlsx_bytes = build_daily_orders_workbook_bytes(db)
     with open(out_path, "wb") as f:
         f.write(xlsx_bytes)
-    logger.info(f"Updated daily orders Excel register at {out_path} ({len(xlsx_bytes)} bytes)")
+    logger.info(f"Updated private daily orders Excel register at {out_path} ({len(xlsx_bytes)} bytes)")
     return out_path

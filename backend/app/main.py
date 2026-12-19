@@ -4,7 +4,7 @@ import logging
 from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import HTMLResponse, Response
+from fastapi.responses import HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import inspect, text
 
@@ -77,8 +77,23 @@ async def _midnight_ist_daily_excel_scheduler():
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Startup: Ensure upload directory exists
+    # Fail-fast in production if insecure default SECRET_KEY is still configured
+    if settings.ENVIRONMENT.strip().lower() == "production":
+        sec = (settings.SECRET_KEY or "").strip()
+        if (
+            len(sec) < 32
+            or "change_in_production" in sec.lower()
+            or "super_secure_production_secret_key" in sec.lower()
+            or "replace_with" in sec.lower()
+        ):
+            raise RuntimeError(
+                "Refusing to start in production with a weak or default SECRET_KEY. "
+                "Generate a strong 64-char hex secret via: openssl rand -hex 32"
+            )
+
+    # Startup: Ensure public upload dir & private reports dir exist
     os.makedirs(settings.UPLOAD_DIR, exist_ok=True)
+    os.makedirs(settings.PRIVATE_DATA_DIR, exist_ok=True)
     
     # Create all DB tables & apply safe column migrations
     Base.metadata.create_all(bind=engine)
@@ -160,7 +175,28 @@ def root():
 
 @app.get("/api/health")
 def health_check():
-    return {"status": "healthy", "service": "Chetan Stationers Backend API"}
+    """
+    Meaningful health check used by Docker HEALTHCHECK and monitoring:
+    verifies both FastAPI responsiveness and live DB connectivity (SELECT 1).
+    """
+    try:
+        with engine.connect() as conn:
+            conn.execute(text("SELECT 1"))
+        return {
+            "status": "healthy",
+            "database": "connected",
+            "service": "Chetan Stationers Backend API",
+        }
+    except Exception as exc:
+        logger.error(f"Health check failed — database unreachable: {exc}")
+        return JSONResponse(
+            status_code=503,
+            content={
+                "status": "unhealthy",
+                "database": "disconnected",
+                "service": "Chetan Stationers Backend API",
+            },
+        )
 
 
 @app.get("/api/subscription-status")

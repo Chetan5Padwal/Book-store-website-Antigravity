@@ -14,25 +14,27 @@ router = APIRouter(prefix="/auth", tags=["Authentication"])
 
 @router.post("/register", response_model=Token, status_code=status.HTTP_201_CREATED)
 def register(user_in: UserCreate, db: Session = Depends(get_db)):
-    existing = db.query(User).filter(User.email == user_in.email).first()
+    email_clean = user_in.email.strip().lower()
+    if len(user_in.password or "") < 6:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Password must be at least 6 characters long."
+        )
+
+    existing = db.query(User).filter(User.email == email_clean).first()
     if existing:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="A user with this email address is already registered."
         )
     
-    # Auto-assign customer role unless explicitly created by first admin
-    role = "customer"
-    # If this is the very first registered user in the database, promote to admin
-    if db.query(User).count() == 0:
-        role = "admin"
-    elif user_in.role == "admin":
-        role = "customer"  # prevent unauthorized admin escalation
+    # Always assign customer role (only the very first user on a fresh DB becomes admin)
+    role = "admin" if db.query(User).count() == 0 else "customer"
 
     db_user = User(
-        email=user_in.email,
-        full_name=user_in.full_name,
-        phone_number=user_in.phone_number,
+        email=email_clean,
+        full_name=user_in.full_name.strip(),
+        phone_number=user_in.phone_number.strip() if user_in.phone_number else None,
         hashed_password=get_password_hash(user_in.password),
         role=role,
         is_active=True
@@ -50,7 +52,8 @@ def register(user_in: UserCreate, db: Session = Depends(get_db)):
 
 @router.post("/login", response_model=Token)
 def login(login_data: UserLogin, db: Session = Depends(get_db)):
-    user = db.query(User).filter(User.email == login_data.email).first()
+    email_clean = login_data.email.strip().lower()
+    user = db.query(User).filter(User.email == email_clean).first()
     if not user or not verify_password(login_data.password, user.hashed_password):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,

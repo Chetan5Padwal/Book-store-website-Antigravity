@@ -1,0 +1,76 @@
+# ==============================================================================
+# Chetan Stationers — Production EC2 Docker Compose Configuration
+# - Designed for single-EC2 multi-tenant deployment behind shared Caddy proxy
+# - Zero public ports published on backend/frontend (private web_proxy network only)
+# - Persistent volumes separate public product uploads from private Excel reports
+# - Health checks, restart policies, resource limits & log rotation configured
+# ==============================================================================
+services:
+  chetanstationers_backend:
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+    container_name: chetanstationers_backend
+    restart: unless-stopped
+    env_file:
+      - .env.prod
+    environment:
+      TZ: Asia/Kolkata
+    volumes:
+      # Public product images (served at /uploads)
+      - chetan_uploads:/app/uploads
+      # Private daily Excel registers (NEVER mounted publicly)
+      - chetan_private_reports:/app/private_reports
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 256m
+    cpus: 0.5
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; r = urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=4); assert r.status == 200"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    networks:
+      web_proxy:
+        aliases:
+          - chetanstationers_backend
+
+  chetanstationers_frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile.frontend
+    container_name: chetanstationers_frontend
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 64m
+    cpus: 0.25
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/healthz"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    networks:
+      web_proxy:
+        aliases:
+          - chetanstationers_frontend
+
+volumes:
+  chetan_uploads:
+  chetan_private_reports:
+
+networks:
+  web_proxy:
+    external: true

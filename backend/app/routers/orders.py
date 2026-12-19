@@ -238,9 +238,15 @@ def get_order_by_id(
     if not order:
         raise HTTPException(status_code=404, detail="Order not found.")
     
-    # If customer is logged in and not admin, verify ownership
-    if current_user and current_user.role != "admin" and order.user_id:
-        if order.user_id != current_user.id:
+    # Strict privacy/tenant authorization: orders belonging to a registered account
+    # must NEVER be readable by unauthenticated callers or other customers.
+    if order.user_id is not None:
+        if not current_user:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Authentication required to view this order."
+            )
+        if current_user.role not in ("admin", "delivery") and order.user_id != current_user.id:
             raise HTTPException(status_code=403, detail="Not authorized to view this order.")
 
     return order

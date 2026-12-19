@@ -35,8 +35,9 @@ class Settings(BaseSettings):
     STORE_GSTIN: str = ""
     STORE_STATE_CODE: str = "27"
     
-    # Media and Uploads
+    # Media and Uploads (public product images) vs Private Reports (NEVER mounted publicly)
     UPLOAD_DIR: str = os.path.join(os.getcwd(), "uploads")
+    PRIVATE_DATA_DIR: str = os.path.join(os.getcwd(), "private_reports")
     
     # Delivery Config
     FREE_DELIVERY_THRESHOLD: float = 499.0

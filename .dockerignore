@@ -1,0 +1,36 @@
+# Root Docker build context exclusions (NEVER copy secrets, VCS, venv, or local DBs)
+.git/
+.gitignore
+.vscode/
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Secrets & local configs
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Local databases & runtime data
+*.db
+*.sqlite3
+uploads/*
+!uploads/.gitkeep
+private_reports/
+
+# Frontend build artifacts & node_modules
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+
+# Local docs, PDFs, spreadsheets & helper scripts not needed in container images
+*.pdf
+*.xlsx
+*.csv
+deploy/
+README.md
+create_admin.py

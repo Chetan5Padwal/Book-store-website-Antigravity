@@ -1,0 +1,13 @@
+# Backend build context exclusions
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+.env
+.env.*
+*.db
+*.sqlite3
+*.log
+*.pem
+*.key

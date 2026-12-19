@@ -1,0 +1,38 @@
+# ==============================================================================
+# Chetan Stationers — FastAPI Backend Production Dockerfile
+# - Lightweight maintained Python 3.12 slim base
+# - Layer-cached dependency install (requirements copied before app source)
+# - Runs as non-root user (appuser) with least-privilege directory ownership
+# - Built-in DB-aware HEALTHCHECK via /api/health
+# ==============================================================================
+FROM python:3.12-slim AS runtime
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1
+
+WORKDIR /app
+
+# Install Python dependencies first to maximize Docker build layer caching
+COPY backend/requirements.txt ./backend/requirements.txt
+RUN pip install --no-cache-dir -r backend/requirements.txt
+
+# Copy backend application source (never includes .env* — blocked by .dockerignore)
+COPY backend/ ./backend/
+
+# Create dedicated non-root user & writable runtime directories
+RUN groupadd --gid 10001 appuser \
+    && useradd --uid 10001 --gid appuser --shell /sbin/nologin --create-home appuser \
+    && mkdir -p /app/uploads /app/private_reports \
+    && chown -R appuser:appuser /app
+
+USER appuser
+
+# Internal container port only (never published directly to the internet; Caddy proxies it)
+EXPOSE 8000
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
+    CMD python -c "import urllib.request; r = urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=4); assert r.status == 200" || exit 1
+
+CMD ["uvicorn", "backend.app.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers", "--forwarded-allow-ips=*"]

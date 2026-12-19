@@ -519,21 +519,33 @@ def remove_delivery_boy(
     return None
 
 # ---------------- Image & File Uploads ----------------
+MAX_IMAGE_UPLOAD_BYTES = 5 * 1024 * 1024  # 5 MB hard limit
+
 @router.post("/upload-image")
-def upload_product_image(
+async def upload_product_image(
     file: UploadFile = File(...),
     admin: User = Depends(get_current_admin)
 ):
     os.makedirs(settings.UPLOAD_DIR, exist_ok=True)
-    ext = os.path.splitext(file.filename)[1].lower()
-    if ext not in [".jpg", ".jpeg", ".png", ".webp", ".svg"]:
-        raise HTTPException(status_code=400, detail="Only image files (.jpg, .jpeg, .png, .webp, .svg) are allowed.")
+    ext = os.path.splitext(file.filename or "")[1].lower()
+    # Restrict strictly to safe raster image formats (disallows .svg to prevent stored XSS)
+    if ext not in [".jpg", ".jpeg", ".png", ".webp"]:
+        raise HTTPException(
+            status_code=400,
+            detail="Only raster image files (.jpg, .jpeg, .png, .webp) are allowed."
+        )
+
+    contents = await file.read(MAX_IMAGE_UPLOAD_BYTES + 1)
+    if not contents:
+        raise HTTPException(status_code=400, detail="Uploaded image file is empty.")
+    if len(contents) > MAX_IMAGE_UPLOAD_BYTES:
+        raise HTTPException(status_code=413, detail="Image exceeds maximum allowed size of 5 MB.")
 
     filename = f"prod_{uuid.uuid4().hex[:12]}{ext}"
     dest_path = os.path.join(settings.UPLOAD_DIR, filename)
 
     with open(dest_path, "wb") as buffer:
-        shutil.copyfileobj(file.file, buffer)
+        buffer.write(contents)
 
     return {
         "success": True,
